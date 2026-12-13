@@ -1,0 +1,263 @@
+@import 'tailwindcss';
+
+/* ---------------------------------------------------------------------
+   델프트블루 — 백자(tin-glaze) 흰 바탕에 코발트 청화.
+   글을 오래 들여다보는 도구라 파랑은 강조에만 쓰고 바탕은 비워 둔다.
+   --------------------------------------------------------------------- */
+@theme {
+  /* 백자 — 유약 아래 살짝 푸른 기가 도는 흰빛 */
+  --color-paper: #eef4fd;
+  --color-surface: #ffffff;
+  --color-sunk: #e3ecfa;
+
+  /* 청화 괘선 */
+  --color-line: #bed4f2;
+  --color-line-strong: #8fb2e4;
+
+  /* 글자 — 검정이 아니라 짙게 내린 코발트 */
+  --color-ink: #0b1a38;
+  --color-muted: #3f5c92;
+  --color-faint: #8199c2;
+
+  /* 코발트 — 붓이 진하게 닿은 곳부터 물에 풀린 곳까지 */
+  --color-accent: #1140c8;
+  --color-accent-deep: #08287e;
+  --color-accent-soft: #d3e2fc;
+  --color-wash: #e6eefd;
+
+  /* 청화에 드물게 섞이던 철화 홍(경고) · 녹(완료) */
+  --color-ok: #12695c;
+  --color-warn: #a83218;
+
+  --font-sans: var(--font-noto-sans-kr), system-ui, sans-serif;
+  --font-serif: var(--font-noto-serif-kr), Georgia, serif;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: var(--font-sans);
+  overscroll-behavior-y: none;
+}
+
+/* 원고 본문 — 화면에서 오래 읽어야 하는 글 */
+.manuscript {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.9;
+  letter-spacing: -0.003em;
+  word-break: keep-all;
+}
+
+@media (min-width: 768px) {
+  .manuscript {
+    font-size: 1.125rem;
+  }
+}
+
+/* 델프트 타일의 이중 테두리. 창 머리에만 절제해서 쓴다. */
+.rule-double {
+  border-bottom: 1px solid var(--color-line);
+  box-shadow: 0 2px 0 -1px var(--color-line);
+}
+
+/*
+ * 유약(glaze).
+ * 청화백자는 그림 위에 투명 유약을 덮어 구운 것이라, 색이 유리막 아래에 잠겨 보인다.
+ * 위에서 빛이 미끄러지는 느낌만 아주 옅게 준다 — 과하면 웹 버튼이 된다.
+ */
+.glaze {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, white 22%, transparent) 0%,
+    transparent 45%,
+    color-mix(in srgb, var(--color-accent-deep) 18%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white 35%, transparent),
+    0 1px 2px color-mix(in srgb, var(--color-accent-deep) 22%, transparent);
+}
+
+/* 종이도 가마에서 나온 것처럼 아주 옅은 물빛 얼룩을 깐다 */
+body {
+  background-image:
+    radial-gradient(
+      120% 80% at 10% 0%,
+      color-mix(in srgb, var(--color-accent) 5%, transparent) 0%,
+      transparent 60%
+    ),
+    radial-gradient(
+      90% 70% at 100% 100%,
+      color-mix(in srgb, var(--color-accent) 4%, transparent) 0%,
+      transparent 55%
+    );
+  background-attachment: fixed;
+}
+
+/* 자료·대화 창 머리글 — 짙은 남색으로 눌러 준다 */
+.pane-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--color-accent-deep);
+}
+
+/* 원고 제목·꼭지 이름처럼 무게가 실리는 글자는 짙은 남색 */
+.font-serif {
+  color: var(--color-accent-deep);
+}
+
+/* iOS 에서 입력 시 화면이 확대되는 것 방지 */
+input,
+textarea,
+select {
+  font-size: 16px;
+}
+
+::selection {
+  background: var(--color-accent-soft);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+
+
+/* ---------------------------------------------------------------------
+   책 쪽. 화면 미리보기와 인쇄(PDF)가 같은 규칙으로 그린다.
+   치수는 BookPage 가 판형 설정을 CSS 변수로 넣어 준다 (lib/book.ts).
+   --------------------------------------------------------------------- */
+.bp {
+  position: relative;
+  flex: none;
+  width: calc(var(--w) * 1mm);
+  height: calc(var(--h) * 1mm);
+  background: #fff;
+  color: #141414;
+  font-family: var(--font-serif);
+  font-size: calc(var(--fs) * 1pt);
+  line-height: var(--lh);
+  word-break: var(--wb, keep-all);
+  overflow-wrap: break-word;
+  letter-spacing: -0.01em;
+}
+.bp-screen {
+  box-shadow:
+    0 0 0 1px var(--color-line),
+    0 6px 18px -8px color-mix(in srgb, var(--color-accent-deep) 35%, transparent);
+}
+.bp-screen.bp-current {
+  box-shadow:
+    0 0 0 2px var(--color-accent),
+    0 6px 18px -8px color-mix(in srgb, var(--color-accent-deep) 35%, transparent);
+}
+.bp-screen.bp-over {
+  box-shadow:
+    0 0 0 2px var(--color-warn),
+    0 6px 18px -8px color-mix(in srgb, var(--color-warn) 45%, transparent);
+}
+.bp-body {
+  position: absolute;
+  top: calc(var(--top) * 1mm);
+  bottom: calc(var(--bottom) * 1mm);
+  left: calc(var(--inner) * 1mm);
+  right: calc(var(--outer) * 1mm);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.bp.verso .bp-body {
+  left: calc(var(--outer) * 1mm);
+  right: calc(var(--inner) * 1mm);
+}
+/* 편집 중에는 넘친 글도 보이게 — 넘친 만큼 빨간 테두리로 알린다 */
+.bp-edit .bp-body { overflow: visible; }
+
+.bp-q, .bp-a { flex: none; }
+.bp-p {
+  margin: 0;
+  text-indent: calc(var(--indent) * 1em);
+  text-align: justify;
+  white-space: pre-wrap;
+  outline: none;
+  min-height: calc(var(--lh) * 1em);
+}
+.bp-p + .bp-p { margin-top: calc(var(--pgap) * var(--lh) * 1em); }
+.bp-q .bp-p {
+  font-weight: var(--qw);
+  font-size: var(--qfs);
+  text-indent: var(--qindent, 0);
+}
+.bp-p[data-ph]:empty::before {
+  content: attr(data-ph);
+  color: #b8c3d6;
+  font-weight: 400;
+}
+.bp-edit .bp-p:hover { background: color-mix(in srgb, var(--color-accent-soft) 45%, transparent); }
+.bp-edit .bp-p:focus { background: color-mix(in srgb, var(--color-accent-soft) 70%, transparent); }
+
+.bp-fig {
+  position: relative;
+  flex: 1 1 0%;
+  min-height: 14mm;
+  margin: calc(var(--gap) * 1mm) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.bp-fig.bp-noimg { flex: 0 0 auto; min-height: 0; margin: calc(var(--gap) * 0.5mm) 0; }
+/* 그림은 제 비율대로 판면 폭에 맞추고, 높이가 모자라면 줄어든다. 설명은 그림 바로 밑에 붙는다 */
+.bp-fig img {
+  display: block;
+  flex: 0 1 auto;
+  min-height: 0;
+  width: auto;
+  height: auto;
+  max-width: calc(var(--scale) * 1%);
+  max-height: calc(var(--scale) * 1%);
+  object-fit: contain;
+}
+.bp-cap {
+  flex: none;
+  margin-top: 1.5mm;
+  text-align: center;
+  font-size: 0.78em;
+  line-height: 1.45;
+  color: #555;
+  outline: none;
+}
+.bp-folio {
+  position: absolute;
+  bottom: calc(var(--bottom) * 0.42mm);
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 7.5pt;
+  line-height: 1;
+  color: #555;
+  font-variant-numeric: tabular-nums;
+}
+.bp-opener .bp-body { justify-content: center; text-align: center; }
+.bp-opener h2 { font-size: 1.9em; font-weight: 600; line-height: 1.4; margin: 0; }
+.bp-opener p { margin: 0.8em 0 0; color: #555; }
+
+/* 인쇄 */
+.print-sheet .bp { box-shadow: 0 1px 6px rgba(11, 26, 56, 0.18); }
+@media print {
+  html, body { background: #fff !important; background-image: none !important; }
+  .no-print { display: none !important; }
+  .print-sheet { display: block !important; }
+  .print-sheet .bp { break-after: page; page-break-after: always; box-shadow: none !important; }
+  .print-sheet .bp:last-child { break-after: auto; page-break-after: auto; }
+}
