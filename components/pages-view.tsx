@@ -1,0 +1,364 @@
+'use client'
+
+import { updatePart } from '@/app/actions'
+import { isRecto } from '@/lib/book'
+import { STATUS_LABEL, STATUS_ORDER, type Page } from '@/lib/types'
+import { useRouter } from 'next/navigation'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { useBook, type SaveState } from './book-context'
+import { EditablePage, OpenerPage, StaticPage } from './book-page'
+
+type View = 'single' | 'spread' | 'grid'
+
+const SAVE_LABEL: Record<SaveState, string> = {
+  clean: '',
+  dirty: '…',
+  saving: '저장 중',
+  saved: '저장됨',
+  error: '저장 실패 — 다시 시도합니다',
+}
+
+const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2]
+const MM = 96 / 25.4
+
+export function PagesView() {
+  const book = useBook()
+  const { part, pages, layout, folios, currentId } = book
+  const router = useRouter()
+  const [view, setView] = useState<View>('single')
+  const [zoom, setZoom] = useState(1)
+  const scroller = useRef<HTMLDivElement>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const pickFor = useRef<string | null>(null)
+
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    const v = localStorage.getItem('ms.view') as View | null
+    if (v === 'single' || v === 'spread' || v === 'grid') setView(v)
+    const z = Number(localStorage.getItem('ms.zoom'))
+    if (z > 0) setZoom(z)
+    else if (scroller.current) {
+      // 처음엔 한 쪽이 칸에 다 보이게
+      const el = scroller.current
+      const w = (el.clientWidth - 48) / (layout.width * MM)
+      const h = (el.clientHeight - 90) / (layout.height * MM)
+      setZoom(Math.min(1.5, Math.max(0.4, Math.floor(Math.min(w, h) * 20) / 20)))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  const changeView = (v: View) => {
+    setView(v)
+    localStorage.setItem('ms.view', v)
+  }
+  const changeZoom = (z: number) => {
+    setZoom(z)
+    localStorage.setItem('ms.zoom', String(z))
+  }
+  const fit = () => {
+    const el = scroller.current
+    if (!el) return
+    const w = (el.clientWidth - 48) / ((view === 'spread' ? 2 : 1) * layout.width * MM)
+    const h = (el.clientHeight - 64) / (layout.height * MM)
+    changeZoom(Math.max(0.3, Math.floor(Math.min(w, view === 'grid' ? w : h) * 100) / 100))
+  }
+
+  const pick = (id: string) => {
+    pickFor.current = id
+    fileInput.current?.click()
+  }
+
+  const pageEl = (p: Page) => (
+    <EditablePage
+      page={p}
+      layout={layout}
+      folio={folios[p.id] ?? 0}
+      current={p.id === currentId}
+      onChange={(patch) => book.update(p.id, patch)}
+      onFocus={() => currentId !== p.id && book.select(p.id)}
+      onPickImage={() => pick(p.id)}
+      onDropImage={(f) => void book.setImage(p.id, f)}
+    />
+  )
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* 머리줄 — 부 이름과 보기 */}
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-surface px-3 py-1.5">
+        <PartTitle
+          key={part.id + part.title + part.subtitle}
+          title={part.title}
+          subtitle={part.subtitle}
+          target={part.target}
+          onSave={async (patch) => {
+            await updatePart(part.id, patch)
+            router.refresh()
+          }}
+        />
+        <span className="text-[11px] text-faint tabular-nums">
+          {pages.length}/{part.target}꼭지
+        </span>
+        <span className={`text-[11px] ${book.saveState === 'error' ? 'text-warn' : 'text-faint'}`}>{SAVE_LABEL[book.saveState]}</span>
+
+        <span className="ml-auto flex items-center gap-1">
+          {(
+            [
+              ['single', '한 쪽', '한 쪽씩 세로로'],
+              ['spread', '펼침면', '책을 펼친 모양으로 두 쪽씩'],
+              ['grid', '훑어보기', '작게 여러 쪽을 — 누르면 그 쪽으로'],
+            ] as const
+          ).map(([k, label, hint]) => (
+            <button
+              key={k}
+              onClick={() => changeView(k)}
+              title={hint}
+              className={`rounded-md px-2.5 py-0.5 text-[11px] transition ${
+                view === k ? 'bg-accent font-medium text-white' : 'text-muted hover:bg-wash hover:text-ink'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+          <span className="mx-1 h-4 w-px bg-line" />
+          <button
+            className="rounded px-1.5 text-sm text-muted hover:text-accent"
+            title="작게"
+            onClick={() => changeZoom(ZOOMS.filter((z) => z < zoom - 0.001).at(-1) ?? Math.max(0.3, zoom - 0.1))}
+          >
+            −
+          </button>
+          <button className="w-10 text-center text-[11px] text-muted tabular-nums hover:text-accent" title="칸에 맞추기" onClick={fit}>
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            className="rounded px-1.5 text-sm text-muted hover:text-accent"
+            title="크게"
+            onClick={() => changeZoom(ZOOMS.find((z) => z > zoom + 0.001) ?? zoom)}
+          >
+            +
+          </button>
+        </span>
+      </div>
+
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          const id = pickFor.current
+          e.target.value = ''
+          if (f && id) void book.setImage(id, f)
+        }}
+      />
+
+      <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-sunk/60">
+        <div style={{ zoom }} className="mx-auto w-max min-w-full px-6 py-8">
+          {pages.length === 0 && (
+            <div className="mx-auto max-w-sm py-20 text-center font-sans" style={{ zoom: 1 / zoom }}>
+              <p className="font-serif text-lg">«{part.title}» 에 아직 꼭지가 없습니다</p>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                왼쪽 아래 «불러오기» 로 원고(붙여넣기 · 워드 · 그림 여러 장)를 한꺼번에 넣거나,
+                <br />
+                아래 단추로 한 쪽씩 씁니다.
+              </p>
+              <button
+                onClick={() => void book.addPage(null)}
+                className="glaze mt-5 rounded-lg bg-accent px-4 py-2 text-sm text-white hover:bg-accent-deep"
+              >
+                + 첫 꼭지
+              </button>
+            </div>
+          )}
+
+          {view === 'single' && (
+            <div className="flex flex-col items-center">
+              {layout.openers && book.openerFolio !== null && (
+                <div className="mb-10">
+                  <OpenerPage title={part.title} subtitle={part.subtitle} layout={layout} folio={book.openerFolio} />
+                </div>
+              )}
+              {pages.map((p, i) => (
+                <Fragment key={p.id}>
+                  <div ref={(el) => book.register(p.id, el)} className="scroll-mt-10" data-page-id={p.id}>
+                    <PageLabel page={p} index={i} total={pages.length} />
+                    <div className="relative">
+                      {pageEl(p)}
+                      {book.uploading[p.id] && <Uploading />}
+                    </div>
+                  </div>
+                  <AddBetween onAdd={() => void book.addPage(p.id)} />
+                </Fragment>
+              ))}
+            </div>
+          )}
+
+          {view === 'spread' && <Spreads pageEl={pageEl} />}
+
+          {view === 'grid' && (
+            <div className="flex flex-wrap justify-center gap-6">
+              {pages.map((p) => (
+                <button
+                  key={p.id}
+                  ref={(el) => book.register(p.id, el)}
+                  onClick={() => {
+                    changeView('single')
+                    setTimeout(() => book.select(p.id, true), 30)
+                  }}
+                  className="text-left"
+                  title="눌러서 이 쪽 고치기"
+                >
+                  <StaticPage page={p} layout={layout} folio={folios[p.id] ?? 0} current={p.id === currentId} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Spreads({ pageEl }: { pageEl: (p: Page) => React.ReactNode }) {
+  const book = useBook()
+  const { pages, folios, layout } = book
+  // 짝수 쪽은 왼쪽, 홀수 쪽은 오른쪽
+  const rows: (Page | null)[][] = []
+  let row: (Page | null)[] = []
+  pages.forEach((p, i) => {
+    const f = folios[p.id] ?? i + 1
+    if (row.length === 0 && isRecto(f)) row.push(null)
+    row.push(p)
+    if (row.length === 2) {
+      rows.push(row)
+      row = []
+    }
+  })
+  if (row.length) rows.push([...row, null])
+  const blank = <div className="bp" style={{ width: `${layout.width}mm`, height: `${layout.height}mm` }} />
+  return (
+    <div className="flex flex-col items-center gap-12">
+      {rows.map((r, k) => (
+        <div key={k} className="flex">
+          {r.map((p, j) =>
+            p ? (
+              <div key={p.id} ref={(el) => book.register(p.id, el)} className="relative">
+                {pageEl(p)}
+                {book.uploading[p.id] && <Uploading />}
+              </div>
+            ) : (
+              <div key={`b${j}`} className="opacity-0">
+                {blank}
+              </div>
+            ),
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function PageLabel({ page, index, total }: { page: Page; index: number; total: number }) {
+  const book = useBook()
+  const folio = book.folios[page.id]
+  const btn = 'rounded px-1.5 py-0.5 text-muted transition hover:bg-surface hover:text-accent disabled:opacity-30'
+  return (
+    <div className="mb-1.5 flex items-center gap-1 font-sans text-[11px]" style={{ width: `${book.layout.width}mm` }}>
+      <span className="font-medium text-accent-deep tabular-nums">{folio}쪽</span>
+      <span className="text-faint">· {index + 1}번째 꼭지</span>
+      <select
+        value={page.status}
+        onChange={(e) => book.update(page.id, { status: e.target.value as Page['status'] })}
+        className="ml-1 rounded border-0 bg-transparent py-0 text-[11px] text-muted"
+        style={{ fontSize: 11 }}
+      >
+        {STATUS_ORDER.map((s) => (
+          <option key={s} value={s}>
+            {STATUS_LABEL[s]}
+          </option>
+        ))}
+      </select>
+      <span className="ml-auto flex gap-0.5">
+        <button className={btn} title="앞으로" disabled={index === 0} onClick={() => void book.shift(page.id, 'up')}>
+          ↑
+        </button>
+        <button className={btn} title="뒤로" disabled={index === total - 1} onClick={() => void book.shift(page.id, 'down')}>
+          ↓
+        </button>
+        <button
+          className={`${btn} hover:!text-warn`}
+          title="이 꼭지 지우기"
+          onClick={() => {
+            const first = page.question.split('\n')[0] || '(빈 꼭지)'
+            if (confirm(`${folio}쪽 «${first.slice(0, 30)}» 꼭지를 지웁니다. 되돌릴 수 없습니다.`)) void book.removePage(page.id)
+          }}
+        >
+          ×
+        </button>
+      </span>
+    </div>
+  )
+}
+
+function AddBetween({ onAdd }: { onAdd: () => void }) {
+  return (
+    <div className="group/add flex h-10 items-center justify-center font-sans">
+      <button
+        onClick={onAdd}
+        className="rounded-full px-3 py-0.5 text-[11px] text-transparent transition group-hover/add:bg-surface group-hover/add:text-muted hover:!text-accent"
+      >
+        + 여기에 꼭지
+      </button>
+    </div>
+  )
+}
+
+function Uploading() {
+  return (
+    <div className="absolute inset-0 flex items-center justify-center bg-white/60 font-sans text-sm text-accent">그림 올리는 중…</div>
+  )
+}
+
+function PartTitle({
+  title,
+  subtitle,
+  target,
+  onSave,
+}: {
+  title: string
+  subtitle: string
+  target: number
+  onSave: (p: { title?: string; subtitle?: string; target?: number }) => Promise<void>
+}) {
+  const [open, setOpen] = useState(false)
+  const [t, setT] = useState(title)
+  const [s, setS] = useState(subtitle)
+  const [n, setN] = useState(String(target))
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)} title="부 이름 · 부제 · 목표 꼭지 수 고치기" className="min-w-0 truncate text-left">
+        <span className="font-serif text-[15px] font-semibold">{title}</span>
+        {subtitle && <span className="ml-2 text-xs text-muted">{subtitle}</span>}
+      </button>
+    )
+  }
+  const done = async () => {
+    setOpen(false)
+    await onSave({ title: t, subtitle: s, target: Number(n) })
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      <input value={t} onChange={(e) => setT(e.target.value)} className="w-48 rounded border border-line px-1.5 py-0.5 text-sm" placeholder="부 이름" />
+      <input value={s} onChange={(e) => setS(e.target.value)} className="w-40 rounded border border-line px-1.5 py-0.5 text-sm" placeholder="부제 (부 제목 쪽에)" />
+      <input value={n} onChange={(e) => setN(e.target.value)} className="w-14 rounded border border-line px-1.5 py-0.5 text-sm" inputMode="numeric" title="목표 꼭지 수" />
+      <button onClick={done} className="rounded bg-accent px-2 py-0.5 text-xs text-white">
+        저장
+      </button>
+      <button onClick={() => setOpen(false)} className="px-1 text-xs text-muted">
+        취소
+      </button>
+    </span>
+  )
+}
