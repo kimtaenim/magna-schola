@@ -1,15 +1,16 @@
 'use client'
 
 import { fillImages, importPages, type ImportPage } from '@/app/actions'
-import { aiSplit } from '@/app/ai-actions'
+import { aiPdf, aiSplit, aiStatus } from '@/app/ai-actions'
+import type { PdfPageOut } from '@/lib/ai-prompts'
 import { htmlToBlocks } from '@/lib/html-blocks'
 import { assign, toBlocks, toPages, type Block, type Item } from '@/lib/import'
 import { srcToBlob, uploadImage } from '@/lib/image'
 import { useRouter } from 'next/navigation'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBook } from './book-context'
 
-type Source = 'paste' | 'file' | 'images'
+type Source = 'paste' | 'file' | 'pdf' | 'images'
 
 const EXAMPLE = `인공지능은 도구일까요, 행위자일까요?
 [그림]
@@ -34,6 +35,143 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [imgFiles, setImgFiles] = useState<File[]>([])
   const [imgMode, setImgMode] = useState<'fill' | 'new'>('fill')
+  const [aiOn, setAiOn] = useState<boolean | null>(null)
+  const [pdfFile, setPdfFile] = useState<File | null>(null)
+  const [pdfPages, setPdfPages] = useState(0)
+  const [range, setRange] = useState({ from: 1, to: 1 })
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    void aiStatus().then((r) => setAiOn(r.configured)).catch(() => setAiOn(false))
+    return () => {
+      alive.current = false
+    }
+  }, [])
+
+  const pickPdf = async (f: File | undefined) => {
+    setError(null)
+    setPdfFile(null)
+    if (!f) return
+    setBusy('PDF 를 여는 중…')
+    try {
+      const { openPdf } = await import('@/lib/pdf')
+      const pdf = await openPdf(f)
+      setPdfPages(pdf.numPages)
+      setRange({ from: 1, to: pdf.numPages })
+      setPdfFile(f)
+      void pdf.destroy()
+    } catch {
+      setError('PDF 를 열지 못했습니다. 암호가 걸렸거나 깨진 파일일 수 있습니다.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** PDF → 클로드 → 꼭지. 몇 쪽씩 묶어 셋까지 함께 보낸다. */
+  const readPdf = async () => {
+    if (!pdfFile) return
+    const from = Math.max(1, Math.min(range.from, pdfPages))
+    const to = Math.max(from, Math.min(range.to, pdfPages))
+    setError(null)
+    setBusy('PDF 쪽을 그리는 중…')
+    const { openPdf, pageImage, pageText, cropImage } = await import('@/lib/pdf')
+    let pdf: Awaited<ReturnType<typeof openPdf>> | null = null
+    try {
+      pdf = await openPdf(pdfFile)
+      const doc = pdf
+      // 1. 쪽마다 그림과 글자 층 — 한 묶음은 8쪽 또는 2.4MB 까지 (서버가 받는 한도 안)
+      type P = { no: number; text: string; image: string }
+      const batches: P[][] = []
+      let cur: P[] = []
+      let size = 0
+      for (let no = from; no <= to; no++) {
+        if (!alive.current) return
+        setBusy(`PDF 쪽을 그리는 중… ${no - from + 1}/${to - from + 1}`)
+        const p = { no, text: await pageText(doc, no), image: await pageImage(doc, no) }
+        const sz = p.image.length + p.text.length * 3
+        if (cur.length && (cur.length >= 8 || size + sz > 2_400_000)) {
+          batches.push(cur)
+          cur = []
+          size = 0
+        }
+        cur.push(p)
+        size += sz
+      }
+      if (cur.length) batches.push(cur)
+
+      // 2. 클로드에게 — 앞 묶음 끝은 글자 층으로 넘겨서 묶음끼리 기다리지 않는다
+      const results: (PdfPageOut[] | null)[] = new Array(batches.length).fill(null)
+      const failed: string[] = []
+      let done = 0
+      let next = 0
+      const say = () => setBusy(`클로드가 읽는 중… ${done}/${batches.length} 묶음 (묶음마다 1분 안팎)`)
+      say()
+      const worker = async () => {
+        while (next < batches.length) {
+          const i = next++
+          const b = batches[i]
+          const prev = i > 0 ? batches[i - 1].at(-1)!.text.slice(-500) : ''
+          const r = await aiPdf({ pages: b, prevTail: prev }).catch((e: unknown) => ({
+            error: e instanceof Error ? e.message : '보내지 못했습니다',
+          }))
+          if ('error' in r) failed.push(`${b[0].no}–${b.at(-1)!.no}쪽: ${r.error}`)
+          else results[i] = r.data.pages
+          done++
+          if (alive.current) say()
+        }
+      }
+      await Promise.all([worker(), worker(), worker()])
+      if (!alive.current) return
+      if (results.every((r) => r === null)) {
+        setError(failed[0] ?? '꼭지를 찾지 못했습니다.')
+        return
+      }
+
+      // 3. 이어지는 꼭지를 붙이고, 그림을 오려 낸다
+      const drafts: (PdfPageOut & { src: string | null })[] = []
+      results.forEach((list, i) => {
+        if (!list) return
+        const nos = new Set(batches[i].map((p) => p.no))
+        for (const d of list) {
+          const okImg = d.has_image && nos.has(d.image_page) && Math.abs(d.x1 - d.x0) > 15 && Math.abs(d.y1 - d.y0) > 15
+          const item = { ...d, has_image: okImg, src: null }
+          const last = drafts.at(-1)
+          if (d.continues && last) {
+            last.question = [last.question, d.question].filter((x) => x.trim()).join('\n')
+            last.answer = [last.answer, d.answer].filter((x) => x.trim()).join('\n')
+            if (!last.has_image && okImg) Object.assign(last, { has_image: true, image_page: d.image_page, x0: d.x0, y0: d.y0, x1: d.x1, y1: d.y1, caption: d.caption })
+          } else drafts.push(item)
+        }
+      })
+      let k = 0
+      for (const d of drafts) {
+        if (!d.has_image) continue
+        if (!alive.current) return
+        setBusy(`그림을 오려 내는 중… ${++k}`)
+        d.src = await cropImage(doc, d.image_page, d)
+      }
+
+      const next2: Item[] = []
+      drafts.forEach((d, n) => {
+        const start = next2.length
+        const push = (it: Omit<Item, 'start'>) => next2.push({ ...it, start: next2.length === start })
+        for (const t of d.question.split('\n')) if (t.trim()) push({ kind: 'text', text: t.trim(), src: null, name: '', role: 'q' })
+        if (d.has_image && d.src) push({ kind: 'image', text: d.caption.trim(), src: d.src, name: `pdf-${d.image_page}-${n + 1}.jpg`, role: 'q' })
+        for (const t of d.answer.split('\n')) if (t.trim()) push({ kind: 'text', text: t.trim(), src: null, name: '', role: 'a' })
+      })
+      if (next2.length === 0) {
+        setError('이 쪽들에서 꼭지를 찾지 못했습니다. 쪽 범위를 확인해 주세요.')
+        return
+      }
+      setItems(next2)
+      if (failed.length) setError(`일부를 읽지 못했습니다 — ${failed.join(' / ')}`)
+    } catch (e) {
+      if (alive.current) setError(e instanceof Error ? e.message : 'PDF 를 읽지 못했습니다.')
+    } finally {
+      void pdf?.destroy()
+      if (alive.current) setBusy(null)
+    }
+  }
 
   /** 클로드가 원고를 읽고 물음 · 답 · 버릴 것 · 꼭지 나눔을 정한다 */
   const splitWithClaude = async () => {
@@ -111,6 +249,8 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
           blocks.push(...htmlToBlocks(res.value))
         } else if (/\.(md|markdown|txt|text)$/i.test(f.name) || f.type.startsWith('text/')) {
           blocks.push(...toBlocks(await f.text()))
+        } else if (/\.pdf$/i.test(f.name)) {
+          throw new Error('PDF 는 위의 «PDF» 칸에서 불러옵니다 (클로드가 읽어 꼭지로 나눕니다).')
         } else if (/\.(hwp|hwpx)$/i.test(f.name)) {
           throw new Error('한글(.hwp) 파일은 바로 읽지 못합니다. 한글에서 «다른 이름으로 저장 → 워드(.docx)» 로 바꿔 넣어 주세요.')
         } else {
@@ -210,11 +350,12 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
 
         {!items ? (
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            <div className="mb-3 flex gap-1">
+            <div className="mb-3 flex flex-wrap gap-1">
               {(
                 [
                   ['paste', '붙여넣기'],
                   ['file', '파일 (워드 · md · txt)'],
+                  ['pdf', 'PDF'],
                   ['images', '그림 여러 장'],
                 ] as const
               ).map(([k, label]) => (
@@ -245,6 +386,70 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                 >
                   꼭지로 나눠 보기 →
                 </button>
+              </>
+            )}
+
+            {source === 'pdf' && (
+              <>
+                {aiOn === false && (
+                  <div className="mb-3 rounded-xl border border-warn/40 bg-warn/5 p-3 text-sm leading-relaxed">
+                    <p className="font-semibold text-warn">PDF 불러오기는 클로드 키가 있어야 합니다</p>
+                    <p className="mt-1 text-muted">
+                      베르셀 → 프로젝트 → Settings → Environment Variables 에 이름 <code className="text-ink">ANTHROPIC_API_KEY</code>, 값에
+                      console.anthropic.com → API Keys 에서 만든 키를 넣고, Deployments 에서 Redeploy 하세요.
+                    </p>
+                    <p className="mt-1 text-muted">그동안에는 PDF 의 글을 복사해 «붙여넣기» 로 넣을 수 있습니다.</p>
+                  </div>
+                )}
+                <label
+                  className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-line-strong px-4 py-10 text-center transition hover:border-accent hover:bg-wash ${
+                    aiOn === false ? 'pointer-events-none opacity-40' : ''
+                  }`}
+                >
+                  <span className="text-sm font-medium text-accent">{pdfFile ? pdfFile.name : 'PDF 고르기'}</span>
+                  <span className="mt-1 text-xs leading-relaxed text-muted">
+                    {pdfFile
+                      ? `${pdfPages}쪽 · 다른 파일을 고르려면 다시 누르세요`
+                      : '기존 원고 PDF 를 클로드가 읽고 물음 · 그림 · 답으로 나눠 꼭지에 앉힙니다. 그림은 PDF 에서 오려 냅니다.'}
+                  </span>
+                  <input type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => void pickPdf(e.target.files?.[0])} />
+                </label>
+                {pdfFile && (
+                  <div className="mt-3 space-y-2 text-sm">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-muted">읽을 쪽</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={pdfPages}
+                        value={range.from}
+                        onChange={(e) => setRange((r) => ({ ...r, from: Number(e.target.value) || 1 }))}
+                        className="w-20 rounded-md border border-line bg-surface px-2 py-1"
+                      />
+                      <span>–</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={pdfPages}
+                        value={range.to}
+                        onChange={(e) => setRange((r) => ({ ...r, to: Number(e.target.value) || 1 }))}
+                        className="w-20 rounded-md border border-line bg-surface px-2 py-1"
+                      />
+                      <span className="text-xs text-faint">/ {pdfPages}쪽</span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted">
+                      «{book.part.title}» 에 들어갑니다 — 다른 부에 넣으려면 창을 닫고 목차에서 그 부를 고른 뒤 다시 여세요. 한 부 분량만 쪽 범위로
+                      골라 넣으면 깔끔합니다. 8쪽에 1분 안팎, 쓴 만큼 요금이 듭니다. 다 읽으면 미리보기에서 바로잡고 넣습니다.
+                    </p>
+                    <button
+                      onClick={() => void readPdf()}
+                      disabled={Boolean(busy) || aiOn === false}
+                      className="glaze rounded-lg bg-accent px-4 py-2 text-sm text-white disabled:opacity-40"
+                    >
+                      클로드로 읽기 →
+                    </button>
+                  </div>
+                )}
               </>
             )}
 

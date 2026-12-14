@@ -11,12 +11,16 @@ import {
   SHORTEN_SYSTEM,
   SPLIT_SCHEMA,
   SPLIT_SYSTEM,
+  PDF_SCHEMA,
+  PDF_SYSTEM,
   type CaptionOut,
+  type PdfOut,
   type CheckOut,
   type ReviewOut,
   type ShortenOut,
   type SplitOut,
 } from '@/lib/ai-prompts'
+import type Anthropic from '@anthropic-ai/sdk'
 import { assertAuth } from '@/lib/auth'
 import { aiConfigured, askJson, DATA_NOTE, type AiResult } from '@/lib/claude'
 import { one, sql } from '@/lib/db'
@@ -98,4 +102,28 @@ export async function aiCaption(input: { imageId: string; question: string; answ
     schema: CAPTION_SCHEMA,
     effort: 'low',
   })
+}
+
+/** 6. PDF 불러오기 — 브라우저가 보낸 쪽 그림 + 글자 층을 꼭지로 옮긴다. 한 번에 몇 쪽씩. */
+export async function aiPdf(input: {
+  pages: { no: number; text: string; image: string }[]
+  prevTail: string
+}): Promise<AiResult<PdfOut>> {
+  await assertAuth()
+  if (input.pages.length === 0) return { error: '읽을 쪽이 없습니다.' }
+  if (input.pages.length > 12) return { error: '한 번에 12쪽까지만 보냅니다.' }
+  const content: Anthropic.Beta.BetaContentBlockParam[] = []
+  for (const p of input.pages) {
+    content.push({ type: 'text', text: `[${p.no}쪽]` })
+    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: p.image } })
+    content.push({
+      type: 'text',
+      text: p.text.trim() ? `<글자 층 ${p.no}쪽>\n${p.text.slice(0, 12000)}\n</글자 층>` : `<글자 층 ${p.no}쪽>(없음 — 그림을 읽으세요)</글자 층>`,
+    })
+  }
+  content.push({
+    type: 'text',
+    text: `<앞 묶음 끝>\n${input.prevTail.trim() || '(없음 — 이 묶음이 처음입니다)'}\n</앞 묶음 끝>\n\n위 ${input.pages.length}쪽을 꼭지로 옮겨 주세요.`,
+  })
+  return askJson<PdfOut>({ system: sys(PDF_SYSTEM), content, schema: PDF_SCHEMA, maxTokens: 64000, effort: 'low' })
 }

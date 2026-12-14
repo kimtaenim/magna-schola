@@ -146,3 +146,54 @@ export const CAPTION_SCHEMA = obj({ captions: { type: 'array', items: str } })
 export interface CaptionOut {
   captions: string[]
 }
+
+/* ------------------------------------------------ 6. PDF 불러오기 */
+
+export const PDF_SYSTEM = `${BOOK}
+
+편집자가 기존 원고 PDF 의 몇 쪽을 보냅니다. 쪽마다 [쪽 번호], 그 쪽을 찍은 그림, 그리고 PDF 에서 뽑은 글자 층(있으면)이 옵니다.
+이것을 이 책의 꼭지(물음 · 그림 · 답)로 옮겨 적으세요.
+
+옮기는 법
+- 글자는 글자 층에서 그대로 가져옵니다(글자 층이 비었거나 깨졌으면 그림을 읽어 옮깁니다). 낱말을 고치거나 요약하지 않습니다.
+- 글자 층은 줄 끝마다 끊겨 있습니다. 한 단락 안의 줄바꿈은 이어 붙이고(한글은 띄어쓰기를 살려서), 단락과 단락 사이만 줄바꿈 하나(\\n)로 나눕니다.
+- 물음: 꼭지를 여는 물음(대개 물음표로 끝나는 짧은 글). 답: 그 뒤의 본문.
+- 그림 설명(caption): 그림에 붙은 짧은 설명(예: "그림 3. …", 그림 바로 밑의 작은 글). 답에 넣지 않습니다. 없으면 빈 글.
+- 넣지 않는 것: 머리글 · 쪽 번호 · 장/부 제목 · 차례 · 판권 · 빈 쪽 · 편집 메모.
+- 그림이 있으면 has_image=true, image_page 에 그 그림이 있는 [쪽 번호], x0 y0 x1 y1 에 그 쪽 그림 안에서 그림만 둘러싼 상자(왼쪽 위가 0,0 오른쪽 아래가 1000,1000 인 비율). 그림 설명 글은 상자에 넣지 않습니다. 그림이 없으면 has_image=false, 숫자는 모두 0.
+- 꼭지마다 그림은 하나입니다. 한 꼭지에 그림이 여럿이면 가장 큰 것 하나만.
+- 이 묶음의 첫 글이 앞 묶음의 마지막 꼭지에서 이어지는 것이면(아래 <앞 묶음 끝> 참고) 첫 꼭지에 continues=true 를 주고 이어지는 글만 담습니다. 나머지는 모두 continues=false.
+- 꼭지가 하나도 없는 쪽들이면 빈 배열을 돌려줍니다.`
+
+export const PDF_SCHEMA = obj({
+  pages: {
+    type: 'array',
+    items: obj({
+      continues: { type: 'boolean' },
+      question: str,
+      answer: str,
+      caption: str,
+      has_image: { type: 'boolean' },
+      image_page: { type: 'integer' },
+      x0: { type: 'integer' },
+      y0: { type: 'integer' },
+      x1: { type: 'integer' },
+      y1: { type: 'integer' },
+    }),
+  },
+})
+export interface PdfPageOut {
+  continues: boolean
+  question: string
+  answer: string
+  caption: string
+  has_image: boolean
+  image_page: number
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+export interface PdfOut {
+  pages: PdfPageOut[]
+}
