@@ -5,6 +5,9 @@ import { requireAuth } from '@/lib/auth'
 import { loadLayout, loadLines, loadPages, loadParts } from '@/lib/data'
 import { notFound } from 'next/navigation'
 
+// 클로드 도우미(부 전체 점검 등)가 길게 걸릴 수 있다
+export const maxDuration = 300
+
 export default async function PartPage({ params }: { params: Promise<{ partId: string }> }) {
   await requireAuth()
   const { partId } = await params

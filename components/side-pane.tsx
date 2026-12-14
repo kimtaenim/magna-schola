@@ -4,10 +4,11 @@ import { listRevisions, type Revision } from '@/app/actions'
 import { DEFAULT_LAYOUT, TRIMS, type Layout } from '@/lib/book'
 import { fileUrl } from '@/lib/types'
 import { useEffect, useState } from 'react'
+import { AiPane } from './ai-pane'
 import { useBook } from './book-context'
 import { PageCopyBlocks } from './copy-blocks'
 
-type Tab = 'copy' | 'history' | 'note' | 'layout'
+type Tab = 'copy' | 'ai' | 'history' | 'note' | 'layout'
 
 export function SidePane() {
   const [tab, setTab] = useState<Tab>('copy')
@@ -19,6 +20,7 @@ export function SidePane() {
         {(
           [
             ['copy', '복사'],
+            ['ai', '클로드'],
             ['history', '이력'],
             ['note', '메모'],
             ['layout', '판형'],
@@ -35,7 +37,11 @@ export function SidePane() {
           </button>
         ))}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      {/* 클로드 칸은 늘 살려 둔다 — 다른 탭을 보고 와도 받은 제안이 남게 */}
+      <div className="min-h-0 flex-1 overflow-y-auto p-3" hidden={tab !== 'ai'}>
+        <AiPane />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-3" hidden={tab === 'ai'}>
         {tab === 'layout' ? (
           <LayoutForm />
         ) : !page ? (

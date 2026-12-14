@@ -79,6 +79,7 @@ export function PagesView() {
       onFocus={() => currentId !== p.id && book.select(p.id)}
       onPickImage={() => pick(p.id)}
       onDropImage={(f) => void book.setImage(p.id, f)}
+      onFit={(fit) => book.setFit(p.id, fit)}
     />
   )
 

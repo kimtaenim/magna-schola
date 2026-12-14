@@ -9,6 +9,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 export type SaveState = 'clean' | 'dirty' | 'saving' | 'saved' | 'error'
 
+/** 쪽이 판면에 얼마나 차는지 (화면에서 잰 값). 클로드에게 «몇 자로 줄여라» 를 정할 때 쓴다 */
+export interface Fit {
+  overPx: number
+  textPx: number
+  linePx: number
+}
+
 interface Book {
   parts: PartRow[]
   part: PartRow
@@ -31,6 +38,8 @@ interface Book {
   flush: () => Promise<void>
   register: (id: string, el: HTMLElement | null) => void
   refresh: () => void
+  fits: Record<string, Fit>
+  setFit: (id: string, fit: Fit) => void
 }
 
 const Ctx = createContext<Book | null>(null)
@@ -194,6 +203,15 @@ export function BookProvider({
 
   const refresh = useCallback(() => router.refresh(), [router])
 
+  const [fits, setFits] = useState<Record<string, Fit>>({})
+  const setFit = useCallback((id: string, fit: Fit) => {
+    setFits((m) => {
+      const old = m[id]
+      if (old && Math.abs(old.overPx - fit.overPx) < 2 && Math.abs(old.textPx - fit.textPx) < 2) return m
+      return { ...m, [id]: fit }
+    })
+  }, [])
+
   const addPage = useCallback(
     async (afterId: string | null | 'start') => {
       await flush()
@@ -290,6 +308,8 @@ export function BookProvider({
     flush,
     register,
     refresh,
+    fits,
+    setFit,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
