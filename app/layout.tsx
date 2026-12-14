@@ -26,6 +26,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  // 아이폰: 쪽 글을 누를 때 화면이 저절로 확대되지 않게 (손가락 확대는 그대로 됨)
+  maximumScale: 1,
   themeColor: '#f5f8fc',
 }
 

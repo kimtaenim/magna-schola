@@ -49,10 +49,17 @@ body {
   overscroll-behavior-y: none;
 }
 
+/* 휴대폰 — 메뉴·버튼 글씨를 한 단계 줄인다 (rem 기준이라 모두 함께 작아짐) */
+@media (max-width: 767px) {
+  html {
+    font-size: 14px;
+  }
+}
+
 /* 원고 본문 — 화면에서 오래 읽어야 하는 글 */
 .manuscript {
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
+  font-size: 1rem;
   line-height: 1.9;
   letter-spacing: -0.003em;
   word-break: keep-all;
@@ -116,11 +123,19 @@ body {
   color: var(--color-accent-deep);
 }
 
-/* iOS 에서 입력 시 화면이 확대되는 것 방지 */
+/* 입력칸 — 데스크톱은 16px, 휴대폰은 한 단계 작게
+   (확대 방지는 viewport maximumScale 로 한다) */
 input,
 textarea,
 select {
   font-size: 16px;
+}
+@media (max-width: 767px) {
+  input,
+  textarea,
+  select {
+    font-size: 15px;
+  }
 }
 
 ::selection {
