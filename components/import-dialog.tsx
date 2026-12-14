@@ -25,7 +25,7 @@ const EXAMPLE = `인공지능은 도구일까요, 행위자일까요?
 /** 파일 이름을 사람 차례로 (그림2 가 그림10 보다 앞) */
 const natural = (a: string, b: string) => a.localeCompare(b, 'ko', { numeric: true })
 
-export function ImportDialog({ onClose }: { onClose: () => void }) {
+export function ImportDialog({ onClose: close }: { onClose: () => void }) {
   const book = useBook()
   const router = useRouter()
   const [source, setSource] = useState<Source>('paste')
@@ -77,6 +77,11 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     setBusy('PDF 쪽을 그리는 중…')
     const { openPdf, pageImage, pageText, cropImage } = await import('@/lib/pdf')
     let pdf: Awaited<ReturnType<typeof openPdf>> | null = null
+    // 읽는 동안 폰 화면이 꺼져 멈추지 않게 (되는 브라우저에서만)
+    let wake: { release: () => Promise<void> } | null = null
+    try {
+      wake = await (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen') ?? null
+    } catch {}
     try {
       pdf = await openPdf(pdfFile)
       const doc = pdf
@@ -164,12 +169,15 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
         setError('이 쪽들에서 꼭지를 찾지 못했습니다. 쪽 범위를 확인해 주세요.')
         return
       }
+      // 다 읽으면 미리보기를 거치지 않고 지금 부 끝에 바로 앉힌다 — 고치기는 쪽 화면에서.
+      // 넣다가 실패하면 미리보기가 남아 «넣기» 로 다시 할 수 있다.
       setItems(next2)
-      if (failed.length) setError(`일부를 읽지 못했습니다 — ${failed.join(' / ')}`)
+      await commit(next2, 'append', failed.length ? ` 읽지 못한 쪽: ${failed.join(' / ')}` : '')
     } catch (e) {
       if (alive.current) setError(e instanceof Error ? e.message : 'PDF 를 읽지 못했습니다.')
     } finally {
       void pdf?.destroy()
+      void wake?.release().catch(() => {})
       if (alive.current) setBusy(null)
     }
   }
@@ -211,6 +219,13 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
   }
 
   const pages = useMemo(() => (items ? toPages(items) : []), [items])
+
+  /** 읽는 중이거나 넣지 않은 미리보기가 있으면 한 번 묻고 닫는다 */
+  const onClose = () => {
+    if (busy && !confirm('아직 처리 중입니다. 닫으면 멈추고 지금까지 읽은 것은 버려집니다. 닫을까요?')) return
+    if (!busy && items && !confirm('미리보기를 아직 넣지 않았습니다. 넣지 않고 닫을까요?')) return
+    close()
+  }
 
   const parseText = (t: string) => {
     const blocks = toBlocks(t)
@@ -278,9 +293,11 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
-  const commit = async () => {
-    if (!items) return
-    if (mode === 'replace' && book.pages.length > 0) {
+  /** 미리보기(또는 PDF 가 막 읽어 낸 덩어리)를 꼭지로 넣는다 */
+  const commit = async (list: Item[] | null = items, how: 'append' | 'replace' = mode, extra = '') => {
+    if (!list) return
+    const pages = toPages(list)
+    if (how === 'replace' && book.pages.length > 0) {
       if (!confirm(`«${book.part.title}» 의 꼭지 ${book.pages.length}개를 모두 지우고 새로 넣습니다. 되돌릴 수 없습니다.`)) return
     }
     setError(null)
@@ -305,14 +322,14 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       // 한 번에 너무 크게 보내지 않게 나눠 보낸다
       const made: Page[] = []
       for (let i = 0; i < out.length; i += 60) {
-        const r = await importPages(book.part.id, out.slice(i, i + 60), i === 0 ? mode : 'append')
+        const r = await importPages(book.part.id, out.slice(i, i + 60), i === 0 ? how : 'append')
         made.push(...r.pages)
       }
       if (made.length === 0) throw new Error('꼭지가 만들어지지 않았습니다. 다시 해 보세요.')
-      book.addImported(made, mode === 'replace')
-      book.setNotice(`«${book.part.title}» 에 ${made.length}꼭지를 넣었습니다.`)
+      book.addImported(made, how === 'replace')
+      book.setNotice(`«${book.part.title}» 에 ${made.length}꼭지를 넣었습니다.${extra}`)
       router.refresh()
-      onClose()
+      close()
     } catch (e) {
       setError(e instanceof Error ? e.message : '넣지 못했습니다.')
     } finally {
@@ -336,7 +353,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       await fillImages(book.part.id, ids, imgMode)
       book.setNotice(`«${book.part.title}» 에 그림 ${ids.length}장을 넣었습니다.`)
       router.refresh()
-      onClose()
+      close()
     } catch (e) {
       setError(e instanceof Error ? e.message : '넣지 못했습니다.')
     } finally {
@@ -462,7 +479,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                     </div>
                     <p className="text-xs leading-relaxed text-muted">
                       «{book.part.title}» 에 들어갑니다 — 다른 부에 넣으려면 창을 닫고 목차에서 그 부를 고른 뒤 다시 여세요. 한 부 분량만 쪽 범위로
-                      골라 넣으면 깔끔합니다. 4쪽에 30초~1분, 쓴 만큼 요금이 듭니다. 다 끝날 때까지 이 창을 닫지 마세요. 다 읽으면 미리보기에서 바로잡고 넣습니다.
+                      골라 넣으면 깔끔합니다. 4쪽에 30초~1분, 쓴 만큼 요금이 듭니다. 다 읽으면 이 부 끝에 바로 들어가고, 고치기는 쪽 화면에서 합니다. 다 끝날 때까지 이 창을 닫지 마세요.
                     </p>
                     <button
                       onClick={() => void readPdf()}
@@ -641,7 +658,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                 이 부를 비우고 새로 ({book.pages.length}꼭지 지움)
               </label>
               <button
-                onClick={commit}
+                onClick={() => void commit()}
                 disabled={Boolean(busy) || pages.length === 0}
                 className="glaze ml-auto rounded-lg bg-accent px-4 py-2 text-sm text-white disabled:opacity-40"
               >
