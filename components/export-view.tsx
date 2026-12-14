@@ -135,7 +135,7 @@ export function ExportView({
                   <li key={page.id} className="grid gap-4 md:grid-cols-[auto_1fr]">
                     <Link href={`/p/${g.part.id}#${page.id}`} title="이 쪽 고치러 가기" className="hidden self-start md:block">
                       <div style={{ zoom: 0.55 }}>
-                        <StaticPage page={page} layout={layout} folio={folio} />
+                        <StaticPage page={page} layout={layout} folio={folio} chapter={g.part.title} />
                       </div>
                       <p className="mt-1 text-center text-[11px] text-muted">{folio}쪽 · 고치기</p>
                     </Link>

@@ -34,6 +34,10 @@ export interface Layout {
   imageGap: number
   /** 쪽 번호 */
   folio: boolean
+  /** 쪽 아래 머리말(하단): 짝수 쪽엔 책 제목, 홀수 쪽엔 부 제목 — 쪽 번호와 함께 바깥쪽에 */
+  runningFoot: boolean
+  /** 짝수 쪽 아래에 들어갈 책 제목 */
+  bookTitle: string
   /** 첫 꼭지의 쪽 번호 */
   firstFolio: number
   /** 부마다 앞에 부 제목 쪽을 넣는다 */
@@ -62,8 +66,8 @@ export const TRIMS: Trim[] = [
 export const DEFAULT_LAYOUT: Layout = {
   width: 128,
   height: 188,
-  top: 16,
-  bottom: 18,
+  top: 20,
+  bottom: 24,
   inner: 17,
   outer: 14,
   fontSize: 10,
@@ -76,6 +80,8 @@ export const DEFAULT_LAYOUT: Layout = {
   questionSize: 0,
   imageGap: 5,
   folio: true,
+  runningFoot: true,
+  bookTitle: '위대한 수업',
   firstFolio: 1,
   openers: false,
   fontName: 'Noto Serif KR',
@@ -84,7 +90,10 @@ export const DEFAULT_LAYOUT: Layout = {
 export function normalizeLayout(raw: unknown): Layout {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Layout>
   const out = { ...DEFAULT_LAYOUT }
+  // 머리말이 생기기 전에 저장된 판형이 옛 기본 여백(위 16 · 아래 18)이면 새 기본 여백으로 넓힌다
+  const legacy = !('bookTitle' in r) && r.top === 16 && r.bottom === 18
   for (const k of Object.keys(DEFAULT_LAYOUT) as (keyof Layout)[]) {
+    if (legacy && (k === 'top' || k === 'bottom')) continue
     const v = r[k]
     if (v === undefined || v === null) continue
     if (typeof DEFAULT_LAYOUT[k] === 'number' && typeof v === 'number' && Number.isFinite(v)) {

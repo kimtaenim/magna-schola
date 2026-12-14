@@ -74,7 +74,7 @@ export function PrintView({
           <Fragment key={g.part.id}>
             {g.opener !== null && <OpenerPage title={g.part.title} subtitle={g.part.subtitle} layout={layout} folio={g.opener} screen={false} />}
             {g.pages.map(({ page, folio }) => (
-              <StaticPage key={page.id} page={page} layout={layout} folio={folio} screen={false} />
+              <StaticPage key={page.id} page={page} layout={layout} folio={folio} screen={false} chapter={g.part.title} />
             ))}
           </Fragment>
         ))}

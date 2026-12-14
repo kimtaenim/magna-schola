@@ -81,6 +81,7 @@ export function PagesView() {
       onPickImage={() => pick(p.id)}
       onDropImage={(f) => void book.setImage(p.id, f)}
       onFit={(fit) => book.setFit(p.id, fit)}
+      chapter={part.title}
     />
   )
 
@@ -239,7 +240,7 @@ export function PagesView() {
                   className="text-left"
                   title="눌러서 이 쪽 고치기"
                 >
-                  <StaticPage page={p} layout={layout} folio={folios[p.id] ?? 0} current={p.id === currentId} />
+                  <StaticPage page={p} layout={layout} folio={folios[p.id] ?? 0} current={p.id === currentId} chapter={part.title} />
                 </button>
               ))}
             </div>

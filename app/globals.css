@@ -248,6 +248,28 @@ select {
   color: #555;
   font-variant-numeric: tabular-nums;
 }
+/* 쪽 아래 머리말 — 쪽 번호는 바깥쪽 끝, 짝수(왼쪽) 쪽엔 책 제목, 홀수(오른쪽) 쪽엔 부 제목 */
+.bp-foot {
+  position: absolute;
+  bottom: calc(var(--bottom) * 0.4mm);
+  left: calc(var(--inner) * 1mm);
+  right: calc(var(--outer) * 1mm);
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 3.2mm;
+  font-size: 7.5pt;
+  line-height: 1;
+  color: #444;
+  white-space: nowrap;
+}
+.bp.verso .bp-foot {
+  left: calc(var(--outer) * 1mm);
+  right: calc(var(--inner) * 1mm);
+  justify-content: flex-start;
+}
+.bp-foot-n { font-variant-numeric: tabular-nums; }
+.bp-foot-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 7pt; letter-spacing: 0.03em; color: #777; }
 .bp-opener .bp-body { justify-content: center; text-align: center; }
 .bp-opener h2 { font-size: 1.9em; font-weight: 600; line-height: 1.4; margin: 0; }
 .bp-opener p { margin: 0.8em 0 0; color: #555; }

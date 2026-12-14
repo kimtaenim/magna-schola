@@ -217,6 +217,18 @@ function LayoutForm() {
       <section>
         <h3 className="pane-title mb-1">쪽</h3>
         {check('folio', '쪽 번호')}
+        {check('runningFoot', '쪽 아래 머리말 (짝수 쪽 책 제목 · 홀수 쪽 부 제목)')}
+        {layout.runningFoot && (
+          <label className="flex items-center justify-between gap-2 py-1 text-xs text-muted">
+            <span>책 제목</span>
+            <input
+              value={layout.bookTitle}
+              onChange={(e) => set('bookTitle', e.target.value)}
+              className="w-36 rounded border border-line bg-surface px-1.5 py-0.5 text-xs text-ink"
+              style={{ fontSize: 12 }}
+            />
+          </label>
+        )}
         {num('firstFolio', '첫 꼭지의 쪽 번호')}
         {check('openers', '부마다 부 제목 쪽 넣기')}
       </section>

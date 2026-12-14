@@ -166,6 +166,9 @@ p + p { margin-top: ${l.paraGap * l.lineHeight}em; }
 .fig img { display: block; flex: 0 1 auto; min-height: 0; width: auto; height: auto; object-fit: contain; }
 .cap { flex: none; margin-top: 1.5mm; text-align: center; font-size: .78em; line-height: 1.45; color: #555; }
 .folio { position: absolute; bottom: ${l.bottom * 0.42}mm; left: 0; right: 0; text-align: center; font-size: 7.5pt; line-height: 1; color: #555; }
+.foot { position: absolute; bottom: ${l.bottom * 0.4}mm; left: ${l.inner}mm; right: ${l.outer}mm; display: flex; align-items: baseline; justify-content: flex-end; gap: 3.2mm; font-size: 7.5pt; line-height: 1; color: #444; white-space: nowrap; }
+.verso .foot { left: ${l.outer}mm; right: ${l.inner}mm; justify-content: flex-start; }
+.foot .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 7pt; letter-spacing: .03em; color: #777; }
 .opener .body { justify-content: center; text-align: center; }
 .opener h2 { font-size: 1.9em; font-weight: 600; line-height: 1.4; margin: 0; }
 .opener .sub { margin-top: .8em; color: #555; text-indent: 0; text-align: center; }
@@ -205,7 +208,7 @@ export async function buildHtml(data: BookData, onStep?: (s: string) => void): P
           .map((t) => `<p>${esc(t)}</p>`)
           .join('')}</div>${fig}<div class="a">${paragraphs(page.answer)
           .map((t) => `<p>${esc(t)}</p>`)
-          .join('')}</div></div>${l.folio ? `<div class="folio">${folio}</div>` : ''}</section>`,
+          .join('')}</div></div>${footHtml(l, folio, g.part.title)}</section>`,
       )
     }
   }
@@ -222,6 +225,16 @@ ${out.join('\n')}
 }
 
 /* ------------------------------------------------------------ 워드 */
+
+/** 쪽 아래 — 화면의 RunningFoot 과 같은 규칙 */
+function footHtml(l: Layout, folio: number, chapter: string) {
+  if (!l.runningFoot) return l.folio ? `<div class="folio">${folio}</div>` : ''
+  const recto = folio % 2 === 1
+  const title = recto ? chapter : l.bookTitle
+  const n = l.folio ? `<span class="n">${folio}</span>` : ''
+  const t = title ? `<span class="t">${esc(title)}</span>` : ''
+  return `<div class="foot">${recto ? t + n : n + t}</div>`
+}
 
 const MM_TWIP = 1440 / 25.4
 const MM_PX = 96 / 25.4
@@ -246,9 +259,14 @@ export async function buildDocx(data: BookData, onStep?: (s: string) => void): P
       pageBreakBefore: opts.pageBreak,
     })
 
-  const children: InstanceType<typeof d.Paragraph>[] = []
+  // 부마다 구역(section)을 나눈다 — 홀수 쪽 아래에 그 부의 제목을 넣으려고
+  const groups: { title: string; children: InstanceType<typeof d.Paragraph>[] }[] = []
+  let children: InstanceType<typeof d.Paragraph>[] = []
   let first = true
   for (const g of ordered(data)) {
+    children = []
+    groups.push({ title: g.part.title, children })
+    first = true // 새 구역은 새 쪽에서 시작한다 — 따로 쪽 나눔을 넣지 않는다
     if (g.opener !== null) {
       children.push(
         new d.Paragraph({
@@ -311,16 +329,23 @@ export async function buildDocx(data: BookData, onStep?: (s: string) => void): P
     }
   }
 
-  const footer = l.folio
-    ? new d.Footer({
-        children: [
-          new d.Paragraph({
-            alignment: d.AlignmentType.CENTER,
-            children: [new d.TextRun({ children: [d.PageNumber.CURRENT], size: 15 })],
-          }),
-        ],
-      })
-    : undefined
+  // 쪽 아래 — 화면과 같은 규칙: 홀수 쪽은 오른쪽 끝에 «부 제목  쪽», 짝수 쪽은 왼쪽 끝에 «쪽  책 제목»
+  const num = () => new d.TextRun({ children: [d.PageNumber.CURRENT], size: 15 })
+  const title = (t: string) => new d.TextRun({ text: t, size: 14, color: '777777' })
+  const gap = () => new d.TextRun({ text: '\u2003', size: 15 })
+  const footers = (chapter: string) => {
+    if (!l.runningFoot) {
+      if (!l.folio) return undefined
+      const f = new d.Footer({ children: [new d.Paragraph({ alignment: d.AlignmentType.CENTER, children: [num()] })] })
+      return { default: f, even: f }
+    }
+    const odd = [...(chapter ? [title(chapter)] : []), ...(chapter && l.folio ? [gap()] : []), ...(l.folio ? [num()] : [])]
+    const even = [...(l.folio ? [num()] : []), ...(l.bookTitle && l.folio ? [gap()] : []), ...(l.bookTitle ? [title(l.bookTitle)] : [])]
+    return {
+      default: new d.Footer({ children: [new d.Paragraph({ alignment: d.AlignmentType.RIGHT, children: odd })] }),
+      even: new d.Footer({ children: [new d.Paragraph({ alignment: d.AlignmentType.LEFT, children: even })] }),
+    }
+  }
 
   const doc = new d.Document({
     title: data.title,
@@ -330,8 +355,8 @@ export async function buildDocx(data: BookData, onStep?: (s: string) => void): P
         document: { run: { font: { ascii: l.fontName, eastAsia: l.fontName, hAnsi: l.fontName }, size: fontSize } },
       },
     },
-    sections: [
-      {
+    evenAndOddHeaderAndFooters: true,
+    sections: groups.map((grp, gi) => ({
         properties: {
           page: {
             size: { width: Math.round(l.width * MM_TWIP), height: Math.round(l.height * MM_TWIP) },
@@ -343,13 +368,13 @@ export async function buildDocx(data: BookData, onStep?: (s: string) => void): P
               footer: Math.round(l.bottom * 0.35 * MM_TWIP),
               header: 0,
             },
-            pageNumbers: { start: l.firstFolio },
+            // 쪽 번호는 첫 구역에서만 정하고, 다음 구역은 이어서 센다
+            ...(gi === 0 ? { pageNumbers: { start: l.firstFolio } } : {}),
           },
         },
-        footers: footer ? { default: footer } : undefined,
-        children,
-      },
-    ],
+        footers: footers(grp.title),
+        children: grp.children,
+      })),
   })
   return d.Packer.toBlob(doc)
 }

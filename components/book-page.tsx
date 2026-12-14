@@ -35,10 +35,13 @@ export function StaticPage({
   folio,
   screen = true,
   current = false,
+  chapter = '',
 }: {
   page: Pick<Page, 'question' | 'answer' | 'image_id' | 'caption' | 'image_scale'>
   layout: Layout
   folio: number
+  /** 부(챕터) 제목 — 홀수 쪽 아래에 */
+  chapter?: string
   screen?: boolean
   current?: boolean
 }) {
@@ -72,7 +75,7 @@ export function StaticPage({
           ))}
         </div>
       </div>
-      {layout.folio && <div className="bp-folio">{folio}</div>}
+      <RunningFoot layout={layout} folio={folio} chapter={chapter} />
     </div>
   )
 }
@@ -112,6 +115,7 @@ export function EditablePage({
   onPickImage,
   onDropImage,
   onFit,
+  chapter = '',
 }: {
   page: Page
   layout: Layout
@@ -122,6 +126,8 @@ export function EditablePage({
   onPickImage: () => void
   onDropImage: (file: File) => void
   onFit?: (fit: { overPx: number; textPx: number; linePx: number }) => void
+  /** 부(챕터) 제목 — 홀수 쪽 아래에 */
+  chapter?: string
 }) {
   const body = useRef<HTMLDivElement>(null)
   const fitRef = useRef(onFit)
@@ -237,7 +243,7 @@ export function EditablePage({
           <ParaEditor value={page.answer} onChange={(v) => onChange({ answer: v })} placeholder="답" />
         </div>
       </div>
-      {layout.folio && <div className="bp-folio">{folio}</div>}
+      <RunningFoot layout={layout} folio={folio} chapter={chapter} />
       {dragging && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-accent/10 font-sans text-sm text-accent">
           여기에 놓으면 이 쪽의 그림이 됩니다
@@ -340,4 +346,14 @@ function FigImg({ src, alt, scale, draggable }: { src: string; alt: string; scal
 
   // eslint-disable-next-line @next/next/no-img-element
   return <img ref={ref} src={src} alt={alt} draggable={draggable} style={style} />
+}
+
+/** 쪽 아래 — 쪽 번호와 책 제목(짝수 쪽) · 부 제목(홀수 쪽). 머리말을 끄면 쪽 번호만 가운데 */
+export function RunningFoot({ layout, folio, chapter }: { layout: Layout; folio: number; chapter: string }) {
+  if (!layout.runningFoot) return layout.folio ? <div className="bp-folio">{folio}</div> : null
+  const recto = isRecto(folio)
+  const title = recto ? chapter : layout.bookTitle
+  const n = layout.folio ? <span className="bp-foot-n">{folio}</span> : null
+  const t = title ? <span className="bp-foot-t">{title}</span> : null
+  return <div className="bp-foot">{recto ? <>{t}{n}</> : <>{n}{t}</>}</div>
 }
