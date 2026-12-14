@@ -92,14 +92,13 @@ export function PagesView() {
           key={part.id + part.title + part.subtitle}
           title={part.title}
           subtitle={part.subtitle}
-          target={part.target}
           onSave={async (patch) => {
             await updatePart(part.id, patch)
             router.refresh()
           }}
         />
         <span className="text-[11px] text-faint tabular-nums">
-          {pages.length}/{part.target}꼭지
+          {pages.length}꼭지
         </span>
         <span className={`text-[11px] ${book.saveState === 'error' ? 'text-warn' : 'text-faint'}`}>{SAVE_LABEL[book.saveState]}</span>
 
@@ -349,21 +348,18 @@ function Uploading() {
 function PartTitle({
   title,
   subtitle,
-  target,
   onSave,
 }: {
   title: string
   subtitle: string
-  target: number
-  onSave: (p: { title?: string; subtitle?: string; target?: number }) => Promise<void>
+  onSave: (p: { title?: string; subtitle?: string }) => Promise<void>
 }) {
   const [open, setOpen] = useState(false)
   const [t, setT] = useState(title)
   const [s, setS] = useState(subtitle)
-  const [n, setN] = useState(String(target))
   if (!open) {
     return (
-      <button onClick={() => setOpen(true)} title="부 이름 · 부제 · 목표 꼭지 수 고치기" className="min-w-0 truncate text-left">
+      <button onClick={() => setOpen(true)} title="부 이름 · 부제 고치기" className="min-w-0 truncate text-left">
         <span className="font-serif text-[15px] font-semibold">{title}</span>
         {subtitle && <span className="ml-2 text-xs text-muted">{subtitle}</span>}
       </button>
@@ -371,13 +367,12 @@ function PartTitle({
   }
   const done = async () => {
     setOpen(false)
-    await onSave({ title: t, subtitle: s, target: Number(n) })
+    await onSave({ title: t, subtitle: s })
   }
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       <input value={t} onChange={(e) => setT(e.target.value)} className="w-48 rounded border border-line px-1.5 py-0.5 text-sm" placeholder="부 이름" />
       <input value={s} onChange={(e) => setS(e.target.value)} className="w-40 rounded border border-line px-1.5 py-0.5 text-sm" placeholder="부제 (부 제목 쪽에)" />
-      <input value={n} onChange={(e) => setN(e.target.value)} className="w-14 rounded border border-line px-1.5 py-0.5 text-sm" inputMode="numeric" title="목표 꼭지 수" />
       <button onClick={done} className="rounded bg-accent px-2 py-0.5 text-xs text-white">
         저장
       </button>

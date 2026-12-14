@@ -168,11 +168,8 @@ export function Outline({ onImport }: { onImport: () => void }) {
                     }`}
                   >
                     <span className="min-w-0 flex-1 font-serif leading-snug">{p.title}</span>
-                    <span
-                      className={`shrink-0 text-[10px] tabular-nums ${count >= p.target && p.target > 0 ? 'text-ok' : 'text-faint'}`}
-                      title={`목표 ${p.target}꼭지`}
-                    >
-                      {count}/{p.target}
+                    <span className="shrink-0 text-[10px] text-faint tabular-nums" title={`${count}꼭지`}>
+                      {count}
                     </span>
                   </Link>
                 )}
