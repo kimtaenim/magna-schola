@@ -12,9 +12,11 @@ create table if not exists parts (
   title       text not null default '',
   subtitle    text not null default '',
   position    double precision not null default 0,
-  target      int not null default 40,               -- 목표 꼭지 수
   created_at  timestamptz not null default now()
 );
+
+-- 예전 뼈대에 있던 «목표 꼭지 수» 칸을 걷어 낸다 (없으면 아무 일도 없다)
+alter table parts drop column if exists target;
 
 create table if not exists files (
   id          uuid primary key default gen_random_uuid(),
@@ -60,13 +62,13 @@ create table if not exists settings (
 );
 
 -- 처음 열 때 책의 뼈대를 세운다. 부가 하나라도 있으면 건드리지 않는다.
-insert into parts (kind, title, subtitle, position, target)
+insert into parts (kind, title, subtitle, position)
 select * from (values
-  ('front', '유발 하라리가 보는 인공지능 8장면', '', 1000::double precision, 8),
-  ('part',  '1부 하라리', '', 2000, 40),
-  ('part',  '2부 샌델',   '', 3000, 40),
-  ('part',  '3부 맨큐',   '', 4000, 40),
-  ('part',  '4부 다이슨', '', 5000, 40)
-) as v(kind, title, subtitle, position, target)
+  ('front', '유발 하라리가 보는 인공지능 8장면', '', 1000::double precision),
+  ('part',  '1부 하라리', '', 2000),
+  ('part',  '2부 샌델',   '', 3000),
+  ('part',  '3부 맨큐',   '', 4000),
+  ('part',  '4부 다이슨', '', 5000)
+) as v(kind, title, subtitle, position)
 where not exists (select 1 from parts);
 `

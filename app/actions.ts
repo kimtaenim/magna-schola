@@ -20,18 +20,17 @@ export async function createPart(input: { title: string; kind?: PartKind }) {
 
 export async function updatePart(
   id: string,
-  patch: { title?: string; subtitle?: string; target?: number; kind?: PartKind },
+  patch: { title?: string; subtitle?: string; kind?: PartKind },
 ) {
   await assertAuth()
-  const cur = await one(sql<{ title: string; subtitle: string; target: number; kind: PartKind }>`
-    select title, subtitle, target, kind from parts where id = ${id}
+  const cur = await one(sql<{ title: string; subtitle: string; kind: PartKind }>`
+    select title, subtitle, kind from parts where id = ${id}
   `)
   if (!cur) return
   await sql`
     update parts set
       title = ${patch.title?.trim() || cur.title},
       subtitle = ${patch.subtitle ?? cur.subtitle},
-      target = ${Number.isFinite(patch.target) ? Math.max(0, Math.round(patch.target!)) : cur.target},
       kind = ${patch.kind ?? cur.kind}
     where id = ${id}
   `

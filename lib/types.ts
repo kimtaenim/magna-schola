@@ -7,7 +7,6 @@ export interface Part {
   title: string
   subtitle: string
   position: number
-  target: number
 }
 
 export interface PartRow extends Part {
