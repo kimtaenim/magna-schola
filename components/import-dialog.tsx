@@ -8,6 +8,7 @@ import { assign, toBlocks, toPages, type Block, type Item } from '@/lib/import'
 import { srcToBlob, uploadImage } from '@/lib/image'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { Page } from '@/lib/types'
 import { useBook } from './book-context'
 
 type Source = 'paste' | 'file' | 'pdf' | 'images'
@@ -79,7 +80,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     try {
       pdf = await openPdf(pdfFile)
       const doc = pdf
-      // 1. 쪽마다 그림과 글자 층 — 한 묶음은 8쪽 또는 2.4MB 까지 (서버가 받는 한도 안)
+      // 1. 쪽마다 그림과 글자 층 — 한 묶음은 4쪽 또는 2.4MB 까지 (서버 시간 한도 안에 끝나게) (서버가 받는 한도 안)
       type P = { no: number; text: string; image: string }
       const batches: P[][] = []
       let cur: P[] = []
@@ -89,7 +90,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
         setBusy(`PDF 쪽을 그리는 중… ${no - from + 1}/${to - from + 1}`)
         const p = { no, text: await pageText(doc, no), image: await pageImage(doc, no) }
         const sz = p.image.length + p.text.length * 3
-        if (cur.length && (cur.length >= 8 || size + sz > 2_400_000)) {
+        if (cur.length && (cur.length >= 4 || size + sz > 2_400_000)) {
           batches.push(cur)
           cur = []
           size = 0
@@ -104,7 +105,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       const failed: string[] = []
       let done = 0
       let next = 0
-      const say = () => setBusy(`클로드가 읽는 중… ${done}/${batches.length} 묶음 (묶음마다 1분 안팎)`)
+      const say = () => setBusy(`클로드가 읽는 중… ${done}/${batches.length} 묶음 (4쪽 묶음마다 30초~1분)`)
       say()
       const worker = async () => {
         while (next < batches.length) {
@@ -227,6 +228,13 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     // 파일과 함께 고른 그림들 — 마크다운의 ![](이름.png) 과 이름으로 맞춘다
     for (const f of files) if (f.type.startsWith('image/')) imgs[f.name.toLowerCase()] = f
     const docs = files.filter((f) => !f.type.startsWith('image/')).sort((a, b) => natural(a.name, b.name))
+    // PDF 는 PDF 칸으로 넘긴다 — 클로드가 읽어 꼭지로 나눈다
+    const pdf = docs.find((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf')
+    if (pdf) {
+      setSource('pdf')
+      void pickPdf(pdf)
+      return
+    }
     if (docs.length === 0) {
       setError('워드(.docx) · 마크다운(.md) · 글(.txt) 파일을 고르세요. 그림만 넣으려면 «그림 여러 장» 을 쓰세요.')
       return
@@ -249,8 +257,6 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
           blocks.push(...htmlToBlocks(res.value))
         } else if (/\.(md|markdown|txt|text)$/i.test(f.name) || f.type.startsWith('text/')) {
           blocks.push(...toBlocks(await f.text()))
-        } else if (/\.pdf$/i.test(f.name)) {
-          throw new Error('PDF 는 위의 «PDF» 칸에서 불러옵니다 (클로드가 읽어 꼭지로 나눕니다).')
         } else if (/\.(hwp|hwpx)$/i.test(f.name)) {
           throw new Error('한글(.hwp) 파일은 바로 읽지 못합니다. 한글에서 «다른 이름으로 저장 → 워드(.docx)» 로 바꿔 넣어 주세요.')
         } else {
@@ -297,9 +303,14 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       }
       setBusy('꼭지 만드는 중…')
       // 한 번에 너무 크게 보내지 않게 나눠 보낸다
+      const made: Page[] = []
       for (let i = 0; i < out.length; i += 60) {
-        await importPages(book.part.id, out.slice(i, i + 60), i === 0 ? mode : 'append')
+        const r = await importPages(book.part.id, out.slice(i, i + 60), i === 0 ? mode : 'append')
+        made.push(...r.pages)
       }
+      if (made.length === 0) throw new Error('꼭지가 만들어지지 않았습니다. 다시 해 보세요.')
+      book.addImported(made, mode === 'replace')
+      book.setNotice(`«${book.part.title}» 에 ${made.length}꼭지를 넣었습니다.`)
       router.refresh()
       onClose()
     } catch (e) {
@@ -323,6 +334,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       }
       setBusy('꼭지에 넣는 중…')
       await fillImages(book.part.id, ids, imgMode)
+      book.setNotice(`«${book.part.title}» 에 그림 ${ids.length}장을 넣었습니다.`)
       router.refresh()
       onClose()
     } catch (e) {
@@ -348,6 +360,17 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
+        {/* 진행 · 오류는 위에 크게 — 폰에서 아래쪽 줄은 놓치기 쉽다 */}
+        {(busy || error) && (
+          <div
+            role={error ? 'alert' : 'status'}
+            className={`shrink-0 border-b px-4 py-2.5 text-sm leading-relaxed ${
+              error ? 'border-warn/40 bg-warn/10 font-medium text-warn' : 'border-line bg-accent-soft text-accent-deep'
+            }`}
+          >
+            {error ? `⚠ ${error}` : <span className="animate-pulse">{busy}</span>}
+          </div>
+        )}
         {!items ? (
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             <div className="mb-3 flex flex-wrap gap-1">
@@ -439,7 +462,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                     </div>
                     <p className="text-xs leading-relaxed text-muted">
                       «{book.part.title}» 에 들어갑니다 — 다른 부에 넣으려면 창을 닫고 목차에서 그 부를 고른 뒤 다시 여세요. 한 부 분량만 쪽 범위로
-                      골라 넣으면 깔끔합니다. 8쪽에 1분 안팎, 쓴 만큼 요금이 듭니다. 다 읽으면 미리보기에서 바로잡고 넣습니다.
+                      골라 넣으면 깔끔합니다. 4쪽에 30초~1분, 쓴 만큼 요금이 듭니다. 다 끝날 때까지 이 창을 닫지 마세요. 다 읽으면 미리보기에서 바로잡고 넣습니다.
                     </p>
                     <button
                       onClick={() => void readPdf()}
@@ -467,7 +490,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                   <input
                     type="file"
                     multiple
-                    accept=".docx,.md,.markdown,.txt,.hwp,.hwpx,text/plain,image/*"
+                    accept=".docx,.md,.markdown,.txt,.hwp,.hwpx,.pdf,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*"
                     className="hidden"
                     onChange={(e) => {
                       const fs = Array.from(e.target.files ?? [])
@@ -628,9 +651,6 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
           </>
         )}
 
-        {(busy || error) && (
-          <div className={`shrink-0 border-t border-line px-4 py-2 text-sm ${error ? 'text-warn' : 'text-accent'}`}>{error ?? busy}</div>
-        )}
       </div>
     </div>
   )

@@ -40,6 +40,10 @@ interface Book {
   refresh: () => void
   fits: Record<string, Fit>
   setFit: (id: string, fit: Fit) => void
+  /** 불러오기로 넣은 꼭지를 새로 고침을 기다리지 않고 바로 그린다 */
+  addImported: (list: Page[], replace: boolean) => void
+  notice: string | null
+  setNotice: (text: string | null) => void
 }
 
 const Ctx = createContext<Book | null>(null)
@@ -233,6 +237,20 @@ export function BookProvider({
     [flush, partId, router],
   )
 
+  const [notice, setNotice] = useState<string | null>(null)
+  const addImported = useCallback(
+    (list: Page[], replace: boolean) => {
+      if (list.length === 0) return
+      setPages((cur) => {
+        const keep = replace ? [] : cur.filter((p) => !list.some((x) => x.id === p.id))
+        return [...keep, ...list].sort((a, b) => a.position - b.position)
+      })
+      setCurrentId(list[0].id)
+      setTimeout(() => els.current.get(list[0].id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
+    },
+    [],
+  )
+
   const removePage = useCallback(
     async (id: string) => {
       pending.current.delete(id)
@@ -310,6 +328,9 @@ export function BookProvider({
     refresh,
     fits,
     setFit,
+    addImported,
+    notice,
+    setNotice,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

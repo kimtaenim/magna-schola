@@ -168,6 +168,8 @@ export function PagesView() {
         </span>
       </div>
 
+      {book.notice && <Notice text={book.notice} clear={book.setNotice} />}
+
       <input
         ref={fileInput}
         type="file"
@@ -380,5 +382,21 @@ function PartTitle({
         취소
       </button>
     </span>
+  )
+}
+
+function Notice({ text, clear }: { text: string; clear: (v: null) => void }) {
+  // clear 는 useState 의 setter 라 바뀌지 않는다 — 10초 뒤 저절로 닫힌다
+  useEffect(() => {
+    const t = setTimeout(() => clear(null), 10000)
+    return () => clearTimeout(t)
+  }, [text, clear])
+  return (
+    <div role="status" className="flex shrink-0 items-center gap-2 border-b border-ok/30 bg-ok/10 px-4 py-2 text-sm text-ok">
+      <span className="min-w-0 flex-1">✓ {text}</span>
+      <button onClick={() => clear(null)} className="px-1 text-base leading-none" aria-label="닫기">
+        ×
+      </button>
+    </div>
   )
 }

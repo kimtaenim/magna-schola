@@ -197,14 +197,18 @@ export async function importPages(partId: string, pages: ImportPage[], mode: 'ap
     const start = lo ?? (hi !== null ? hi - 1000 : 0)
     const step = hi !== null ? (hi - start) / (pages.length + 1) : 1000
     let n = 0
+    const made: Page[] = []
     for (const p of pages) {
       n++
-      await q`
+      const [row] = await q<Page[]>`
         insert into pages (part_id, position, question, answer, image_id, caption)
         values (${partId}, ${start + step * n}, ${p.question}, ${p.answer}, ${p.image_id}, ${p.caption})
+        returning *
       `
+      made.push({ ...row, updated_at: new Date(row.updated_at).toISOString() })
     }
-    return { count: pages.length }
+    // 화면이 새로 고침을 기다리지 않고 바로 그릴 수 있게 넣은 꼭지를 돌려준다
+    return { count: pages.length, pages: made }
   })
 }
 
