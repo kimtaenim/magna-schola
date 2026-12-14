@@ -4,6 +4,8 @@
  * 인쇄에 쓸 그림이라 넉넉히 둔다: 판면 가로가 10cm 안팎이니 300dpi 로도 1200px 이면 된다.
  * 가로 2000px 을 넘으면 줄이고, 큰 사진은 JPEG 로 바꾼다. 작은 PNG(선화 등)는 그대로.
  */
+import { exifOrientation } from './img-dims'
+
 export const MAX_WIDTH = 2000
 const KEEP_BYTES = 2_500_000
 
@@ -22,7 +24,9 @@ async function prepare(file: Blob, name: string): Promise<{ blob: Blob; width: n
     const w = Math.round(bitmap.width * scale)
     const h = Math.round(bitmap.height * scale)
     const okType = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
-    if (scale === 1 && okType && file.size < KEEP_BYTES) {
+    // 폰 사진처럼 방향 표시(EXIF)가 있으면 다시 그려 방향을 그림에 박는다 — 워드 등에서 눕지 않게
+    const rotated = file.type === 'image/jpeg' && exifOrientation(new Uint8Array(await file.slice(0, 65536).arrayBuffer())) !== 1
+    if (scale === 1 && okType && file.size < KEEP_BYTES && !rotated) {
       bitmap.close()
       return { blob: file, width: w, height: h, name }
     }

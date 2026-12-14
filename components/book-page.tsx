@@ -2,7 +2,8 @@
 
 import { isRecto, paragraphs, type Layout } from '@/lib/book'
 import { fileUrl, type Page } from '@/lib/types'
-import { useEffect, useRef, useState } from 'react'
+import { figSize } from '@/lib/fig-fit'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { ParaEditor } from './para-editor'
 
 /** 판형 설정을 CSS 변수로. 쪽 하나에 걸면 그 안이 모두 따른다. */
@@ -58,8 +59,7 @@ export function StaticPage({
         <div className={`bp-fig ${page.image_id ? '' : 'bp-noimg'}`}>
           {page.image_id && (
             <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={fileUrl(page.image_id)} alt={page.caption} />
+              <FigImg src={fileUrl(page.image_id)} alt={page.caption} scale={page.image_scale} />
               {page.caption.trim() && <div className="bp-cap">{page.caption}</div>}
             </>
           )}
@@ -199,8 +199,7 @@ export function EditablePage({
         <div className={`bp-fig ${page.image_id ? '' : 'bp-noimg'} group/fig`}>
           {page.image_id ? (
             <>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={fileUrl(page.image_id)} alt={page.caption} draggable={false} />
+              <FigImg src={fileUrl(page.image_id)} alt={page.caption} scale={page.image_scale} draggable={false} />
               <ImageTools
                   scale={page.image_scale}
                   hasCaption={showCap}
@@ -293,4 +292,52 @@ function ImageTools({
       </button>
     </div>
   )
+}
+
+/**
+ * 그림 칸 안의 그림 — 제 비율 그대로 칸에 맞춘다 (lib/fig-fit.ts).
+ * 재기 전(처음 그릴 때)에는 CSS 의 max-width/max-height 로 대강 놓인다.
+ */
+function FigImg({ src, alt, scale, draggable }: { src: string; alt: string; scale: number; draggable?: boolean }) {
+  const ref = useRef<HTMLImageElement>(null)
+  const [style, setStyle] = useState<CSSProperties | undefined>(undefined)
+
+  useLayoutEffect(() => {
+    const img = ref.current
+    const fig = img?.parentElement
+    if (!img || !fig) return
+    const fit = () => {
+      const fr = fig.getBoundingClientRect()
+      // 그림 밑에 붙는 설명 칸 — 그림 아래 끝에서 설명 아래 끝까지
+      const cap = fig.querySelector<HTMLElement>(':scope > .bp-cap')
+      const capBlock = cap ? Math.max(0, cap.getBoundingClientRect().bottom - img.getBoundingClientRect().bottom) : 0
+      const r = figSize(fr, capBlock, { width: img.naturalWidth, height: img.naturalHeight }, scale)
+      if (!r) return
+      setStyle((prev) => {
+        const w = `${r.widthPct.toFixed(2)}%`
+        if (prev?.width === w) return prev
+        return {
+          width: w,
+          height: 'auto',
+          aspectRatio: `${img.naturalWidth} / ${img.naturalHeight}`,
+          maxWidth: 'none',
+          maxHeight: 'none',
+          flex: 'none',
+        }
+      })
+    }
+    fit()
+    img.addEventListener('load', fit)
+    const ro = new ResizeObserver(fit)
+    ro.observe(fig)
+    const cap = fig.querySelector(':scope > .bp-cap')
+    if (cap) ro.observe(cap)
+    return () => {
+      img.removeEventListener('load', fit)
+      ro.disconnect()
+    }
+  }, [src, scale])
+
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img ref={ref} src={src} alt={alt} draggable={draggable} style={style} />
 }

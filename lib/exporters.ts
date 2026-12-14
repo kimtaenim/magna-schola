@@ -10,6 +10,8 @@
  * PDF 는 /print 화면에서 브라우저 인쇄로 만든다 — 명조 글꼴과 줄바꿈이 화면과 똑같이 나온다.
  */
 import { folioMap, pad3, paragraphs, safeName, type Layout } from './book'
+import { FIG_FIT_SCRIPT } from './fig-fit'
+import { exifOrientation } from './img-dims'
 import { fileUrl, type Page, type Part } from './types'
 
 export interface BookData {
@@ -38,7 +40,9 @@ export function getImage(id: string): Promise<Img> {
       const bitmap = await createImageBitmap(blob)
       const w = bitmap.width
       const h = bitmap.height
-      if (blob.type === 'image/jpeg' || blob.type === 'image/png') {
+      const head = new Uint8Array(await blob.slice(0, 65536).arrayBuffer())
+      // 방향 표시(EXIF)가 있는 JPEG 는 다시 그려 넣는다 — 워드는 그 표시를 무시해 그림이 눕는다
+      if ((blob.type === 'image/jpeg' && exifOrientation(head) === 1) || blob.type === 'image/png') {
         bitmap.close()
         return {
           bytes: new Uint8Array(await blob.arrayBuffer()),
@@ -192,7 +196,7 @@ export async function buildHtml(data: BookData, onStep?: (s: string) => void): P
       if (page.image_id) {
         onStep?.(`그림 ${folio}쪽`)
         const s = page.image_scale
-        fig = `<div class="fig"><img style="max-width:${s}%;max-height:${s}%" src="${await dataUrl(page.image_id)}" alt="${esc(
+        fig = `<div class="fig"><img data-scale="${s}" style="max-width:${s}%;max-height:${s}%" src="${await dataUrl(page.image_id)}" alt="${esc(
           page.caption,
         )}">${page.caption.trim() ? `<div class="cap">${esc(page.caption.trim())}</div>` : ''}</div>`
       }
@@ -212,6 +216,7 @@ export async function buildHtml(data: BookData, onStep?: (s: string) => void): P
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600&display=swap" rel="stylesheet">
 <style>${pageCss(l)}</style></head><body>
 ${out.join('\n')}
+<script>${FIG_FIT_SCRIPT}</script>
 </body></html>`
   return new Blob([html], { type: 'text/html;charset=utf-8' })
 }

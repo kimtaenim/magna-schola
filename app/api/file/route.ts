@@ -1,5 +1,6 @@
 import { isAuthed } from '@/lib/auth'
 import { one, sql } from '@/lib/db'
+import { imageDims } from '@/lib/img-dims'
 import { NextResponse, type NextRequest } from 'next/server'
 
 /**
@@ -21,8 +22,10 @@ export async function POST(request: NextRequest) {
   if (file.size > MAX_BYTES) return NextResponse.json({ error: '그림이 너무 큽니다 (4MB 까지).' }, { status: 400 })
 
   const bytes = Buffer.from(await file.arrayBuffer())
-  const width = Number(form.get('width')) || null
-  const height = Number(form.get('height')) || null
+  // 가로세로는 받은 파일 머리에서 직접 읽는다 — 브라우저가 보낸 값은 읽지 못할 때만
+  const dims = imageDims(new Uint8Array(bytes))
+  const width = dims?.width ?? (Number(form.get('width')) || null)
+  const height = dims?.height ?? (Number(form.get('height')) || null)
 
   const row = await one(sql<{ id: string }>`
     insert into files (name, mime, data, width, height, size_bytes)

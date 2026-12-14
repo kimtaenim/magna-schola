@@ -1,6 +1,7 @@
 import 'server-only'
 
 import postgres from 'postgres'
+import { imageDims } from './img-dims'
 import { SCHEMA } from './schema'
 
 /**
@@ -51,6 +52,7 @@ function ready() {
   if (!g.__msReady) {
     g.__msReady = client()
       .unsafe(SCHEMA)
+      .then(() => fixImageDims())
       .then(() => undefined)
       .catch((e) => {
         g.__msReady = undefined
@@ -58,6 +60,28 @@ function ready() {
       })
   }
   return g.__msReady
+}
+
+/**
+ * 이미 올라간 그림의 가로세로를 그림 파일에서 다시 읽어 바로잡는다 — 한 번만.
+ * (예전에 비어 있거나 실제와 다르게 적힌 값이 있어도 화면 · 내보내기가 원래 비율로 그리게)
+ */
+async function fixImageDims() {
+  const db = client()
+  const done = await db`select 1 from settings where key = 'fix_image_dims_v1'`
+  if (done.length) return
+  const ids = await db<{ id: string; width: number | null; height: number | null }[]>`select id, width, height from files`
+  let fixed = 0
+  for (const f of ids) {
+    // 하나씩 읽는다 — 서버리스 함수의 메모리를 아끼려고
+    const [row] = await db<{ head: Uint8Array }[]>`select substring(data from 1 for 65536) as head from files where id = ${f.id}`
+    const d = row ? imageDims(new Uint8Array(row.head)) : null
+    if (d && (d.width !== f.width || d.height !== f.height)) {
+      await db`update files set width = ${d.width}, height = ${d.height} where id = ${f.id}`
+      fixed++
+    }
+  }
+  await db`insert into settings (key, value) values ('fix_image_dims_v1', ${JSON.stringify({ at: new Date().toISOString(), checked: ids.length, fixed })}::jsonb) on conflict (key) do nothing`
 }
 
 /**
