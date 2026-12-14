@@ -20,6 +20,7 @@ const serif = Noto_Serif_KR({
 export const metadata: Metadata = {
   title: 'magna schola — 위대한 수업',
   description: 'EBS 위대한 수업 책 편집실 — 물음 · 그림 · 답',
+  appleWebApp: { capable: true, title: '위대한 수업', statusBarStyle: 'default' },
 }
 
 export const viewport: Viewport = {
