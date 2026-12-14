@@ -5,7 +5,7 @@ import { STATUS_LABEL } from '@/lib/types'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
-import { useBook } from './book-context'
+import { askRemove, useBook } from './book-context'
 
 const ROW_BTN =
   'rounded px-2 py-1 text-sm text-muted transition hover:bg-surface hover:text-accent lg:px-1 lg:py-0 lg:text-[11px]'
@@ -237,7 +237,7 @@ export function Outline({ onImport }: { onImport: () => void }) {
                             select(pg.id, true)
                             showMain()
                           }}
-                          className={`flex w-full items-center gap-2 py-1.5 pr-3 pl-8 text-left text-[13px] transition ${
+                          className={`flex w-full items-center gap-2 py-1.5 pr-8 pl-8 text-left text-[13px] transition ${
                             cur ? 'bg-surface font-medium text-accent' : 'text-ink hover:bg-surface/60'
                           }`}
                         >
@@ -248,6 +248,14 @@ export function Outline({ onImport }: { onImport: () => void }) {
                           />
                           <span className={`min-w-0 flex-1 truncate ${first ? '' : 'text-faint'}`}>{first || '(물음 없음)'}</span>
                           {!pg.image_id && <span className="shrink-0 text-[10px] text-warn/70" title="그림 없음">□</span>}
+                        </button>
+                        <button
+                          onClick={() => askRemove(book, pg)}
+                          title="이 꼭지 지우기"
+                          aria-label="이 꼭지 지우기"
+                          className="absolute top-0 right-1 bottom-0 z-[1] px-1.5 text-sm text-faint opacity-0 transition group-hover/pg:opacity-100 hover:text-warn focus:opacity-100 max-lg:opacity-100"
+                        >
+                          ×
                         </button>
                       </li>
                     )

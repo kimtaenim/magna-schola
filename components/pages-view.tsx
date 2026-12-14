@@ -5,7 +5,7 @@ import { isRecto } from '@/lib/book'
 import { STATUS_LABEL, STATUS_ORDER, type Page } from '@/lib/types'
 import { useRouter } from 'next/navigation'
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { useBook, type SaveState } from './book-context'
+import { askRemove, useBook, type SaveState } from './book-context'
 import { EditablePage, OpenerPage, StaticPage } from './book-page'
 
 type View = 'single' | 'spread' | 'grid'
@@ -24,6 +24,7 @@ const MM = 96 / 25.4
 export function PagesView() {
   const book = useBook()
   const { part, pages, layout, folios, currentId } = book
+  const current = pages.find((p) => p.id === currentId) ?? null
   const router = useRouter()
   const [view, setView] = useState<View>('single')
   const [zoom, setZoom] = useState(1)
@@ -102,6 +103,32 @@ export function PagesView() {
         </span>
         <span className={`text-[11px] ${book.saveState === 'error' ? 'text-warn' : 'text-faint'}`}>{SAVE_LABEL[book.saveState]}</span>
 
+        {/* 폰 · 좁은 화면에서도 늘 보이게 — 목차 칸은 거기서 감춰져 있다 */}
+        <span className="flex items-center gap-1">
+          <button
+            onClick={() => window.dispatchEvent(new Event('ms:import'))}
+            className="glaze rounded-md bg-accent px-2.5 py-1 text-xs text-white hover:bg-accent-deep"
+          >
+            불러오기
+          </button>
+          <button
+            onClick={() => void book.addPage(currentId ?? null)}
+            title="지금 쪽 뒤에 새 꼭지"
+            className="rounded-md border border-line px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+          >
+            + 꼭지
+          </button>
+          {current && (
+            <button
+              onClick={() => askRemove(book, current)}
+              title="지금 고르고 있는 쪽을 지웁니다"
+              className="rounded-md border border-line px-2.5 py-1 text-xs text-muted hover:border-warn hover:text-warn"
+            >
+              {folios[current.id]}쪽 지우기
+            </button>
+          )}
+        </span>
+
         <span className="ml-auto flex items-center gap-1">
           {(
             [
@@ -161,7 +188,7 @@ export function PagesView() {
             <div className="mx-auto max-w-sm py-20 text-center font-sans" style={{ zoom: 1 / zoom }}>
               <p className="font-serif text-lg">«{part.title}» 에 아직 꼭지가 없습니다</p>
               <p className="mt-2 text-sm leading-relaxed text-muted">
-                왼쪽 아래 «불러오기» 로 원고(붙여넣기 · 워드 · 그림 여러 장)를 한꺼번에 넣거나,
+                위의 «불러오기» 로 원고(붙여넣기 · 워드 · 그림 여러 장)를 한꺼번에 넣거나,
                 <br />
                 아래 단추로 한 쪽씩 씁니다.
               </p>
@@ -291,12 +318,9 @@ function PageLabel({ page, index, total }: { page: Page; index: number; total: n
         <button
           className={`${btn} hover:!text-warn`}
           title="이 꼭지 지우기"
-          onClick={() => {
-            const first = page.question.split('\n')[0] || '(빈 꼭지)'
-            if (confirm(`${folio}쪽 «${first.slice(0, 30)}» 꼭지를 지웁니다. 되돌릴 수 없습니다.`)) void book.removePage(page.id)
-          }}
+          onClick={() => askRemove(book, page)}
         >
-          ×
+          × 지우기
         </button>
       </span>
     </div>

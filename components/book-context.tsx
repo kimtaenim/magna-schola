@@ -313,3 +313,9 @@ export function BookProvider({
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
+
+/** 꼭지 지우기 — 확인을 받고 지운다 (쪽 머리 · 목차 · 머리줄이 함께 쓴다) */
+export function askRemove(book: { removePage: (id: string) => Promise<void>; folios: Record<string, number> }, page: Page) {
+  const first = page.question.split('\n')[0]?.trim() || '(빈 꼭지)'
+  if (confirm(`${book.folios[page.id] ?? ''}쪽 «${first.slice(0, 30)}» 꼭지를 지웁니다. 되돌릴 수 없습니다.`)) void book.removePage(page.id)
+}
