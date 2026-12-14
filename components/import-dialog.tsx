@@ -1,6 +1,7 @@
 'use client'
 
 import { fillImages, importPages, type ImportPage } from '@/app/actions'
+import { aiSplit } from '@/app/ai-actions'
 import { htmlToBlocks } from '@/lib/html-blocks'
 import { assign, toBlocks, toPages, type Block, type Item } from '@/lib/import'
 import { srcToBlob, uploadImage } from '@/lib/image'
@@ -33,6 +34,42 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [imgFiles, setImgFiles] = useState<File[]>([])
   const [imgMode, setImgMode] = useState<'fill' | 'new'>('fill')
+
+  /** 클로드가 원고를 읽고 물음 · 답 · 버릴 것 · 꼭지 나눔을 정한다 */
+  const splitWithClaude = async () => {
+    if (!items) return
+    setBusy('클로드가 원고를 읽고 있습니다… (꼭지가 많으면 1~2분)')
+    setError(null)
+    try {
+      const r = await aiSplit(items.map((it) => ({ kind: it.kind, text: it.kind === 'image' ? it.name : it.text })))
+      if ('error' in r) {
+        setError(r.error)
+        return
+      }
+      const by = new Map(r.data.items.map((x) => [x.index, x]))
+      const next: Item[] = []
+      let pendingStart = false
+      items.forEach((it, i) => {
+        const d = by.get(i)
+        if (!d) {
+          next.push(it)
+          return
+        }
+        if (d.role === 'drop' && it.kind === 'text') {
+          pendingStart ||= d.start
+          return
+        }
+        next.push({ ...it, role: it.kind === 'image' || d.role === 'drop' ? it.role : d.role, start: d.start || pendingStart })
+        pendingStart = false
+      })
+      if (next.length) next[0] = { ...next[0], start: true }
+      setItems(next)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '클로드를 부르지 못했습니다.')
+    } finally {
+      setBusy(null)
+    }
+  }
 
   const pages = useMemo(() => (items ? toPages(items) : []), [items])
 
@@ -293,7 +330,15 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                 <b className="text-accent">{pages.length}</b>꼭지로 나눴습니다
               </span>
               <span className="text-xs text-muted">덩어리마다 «물음/답», «여기서 새 꼭지» 를 바로잡을 수 있습니다.</span>
-              <button onClick={() => setItems(null)} className="ml-auto text-xs text-muted underline underline-offset-4">
+              <button
+                onClick={() => void splitWithClaude()}
+                disabled={Boolean(busy)}
+                className="ml-auto rounded-lg border border-accent px-3 py-1 text-xs text-accent hover:bg-accent-soft disabled:opacity-40"
+                title="표시 없는 원고도 클로드가 읽고 물음 · 답 · 꼭지를 나눕니다 (요금이 듭니다)"
+              >
+                클로드로 나누기
+              </button>
+              <button onClick={() => setItems(null)} className="text-xs text-muted underline underline-offset-4">
                 ← 다시 고르기
               </button>
             </div>

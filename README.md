@@ -60,6 +60,21 @@ EBS «위대한 수업» 책을 만드는 편집실. 화면은 [Scribimus](https
 | 글만 (.txt) | 물음과 답 |
 | 그림만 (.zip) | `001쪽.jpg` … 와 목록표 |
 
+## 클로드 도우미
+
+오른쪽 칸의 **클로드** 탭과 불러오기 창에 있다. 클로드는 제안만 하고, 원고는 사람이 «바꾸기» · «넣기» 를 눌러야 바뀐다.
+
+| 도우미 | 어디서 | 하는 일 |
+|---|---|---|
+| 원고 나누기 | 불러오기 → 미리보기 → «클로드로 나누기» | 표시 없는 원고를 읽고 물음 · 답 · 꼭지 나눔을 정하고, 본문 아닌 줄(장 제목, 메모)을 뺀다 |
+| 넘침 줄이기 | 클로드 → 이 쪽 | 판면을 넘친 줄 수만큼 덜어 낸 물음 · 답을 제안한다 |
+| 검토 · 교정 | 클로드 → 이 쪽 | 맞춤법, 띄어쓰기, 어색한 문장, 물음과 답이 맞물리는지 |
+| 부 전체 점검 | 클로드 → 이 부 | 표기 흔들림(인공지능/AI), 문체 섞임, 겹치는 내용, 흐름 |
+| 그림 설명 초안 | 클로드 → 이 쪽 | 그림과 글을 보고 캡션 후보 셋 |
+
+모델은 Claude Opus 5.5(`claude-opus-5-5`). 거절되면 서버가 다른 모델로 한 번 더 시도한다(fallbacks).
+쓴 만큼 요금이 든다 — 부 전체 점검(40꼭지)이 가장 크고, 나머지는 한 번에 몇십 원 안팎.
+
 ## 구성
 
 | | |
@@ -68,16 +83,17 @@ EBS «위대한 수업» 책을 만드는 편집실. 화면은 [Scribimus](https
 | DB | Postgres (Neon). 표는 처음 붙을 때 저절로 만든다 — `lib/schema.ts` |
 | 그림 | DB 에 담는다. 올리기 전에 브라우저에서 가로 2000px 로 줄인다 |
 | 문 | 비밀번호 하나 (`APP_PASSWORD`) |
+| 클로드 | `@anthropic-ai/sdk`, 키는 `ANTHROPIC_API_KEY` — `lib/claude.ts`, `app/ai-actions.ts` |
 
 ## 시작하기
 
 ```bash
 npm install
-cp .env.example .env.local     # DATABASE_URL, APP_PASSWORD
+cp .env.example .env.local     # DATABASE_URL, APP_PASSWORD, ANTHROPIC_API_KEY
 npm run dev
 ```
 
-베르셀에 올릴 때: Storage 에서 Neon 을 붙이고(`DATABASE_URL` 이 저절로 들어온다), 환경변수에 `APP_PASSWORD` 를 넣는다.
+베르셀에 올릴 때: Storage 에서 Neon 을 붙이고(`DATABASE_URL` 이 저절로 들어온다), 환경변수에 `APP_PASSWORD` 와 `ANTHROPIC_API_KEY`(console.anthropic.com → API Keys) 를 넣는다. 클로드 키가 없어도 나머지는 다 된다.
 개발 중(`npm run dev`)에는 비밀번호가 없으면 문을 열어 둔다. 배포본은 비밀번호 없이는 아무도 들이지 않는다.
 
 ```bash

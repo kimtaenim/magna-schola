@@ -111,6 +111,7 @@ export function EditablePage({
   onFocus,
   onPickImage,
   onDropImage,
+  onFit,
 }: {
   page: Page
   layout: Layout
@@ -120,8 +121,13 @@ export function EditablePage({
   onFocus: () => void
   onPickImage: () => void
   onDropImage: (file: File) => void
+  onFit?: (fit: { overPx: number; textPx: number; linePx: number }) => void
 }) {
   const body = useRef<HTMLDivElement>(null)
+  const fitRef = useRef(onFit)
+  useEffect(() => {
+    fitRef.current = onFit
+  })
   const [over, setOver] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [capOpen, setCapOpen] = useState(page.caption !== '')
@@ -132,7 +138,17 @@ export function EditablePage({
   useEffect(() => {
     const el = body.current
     if (!el) return
-    const check = () => setOver(el.scrollHeight > el.clientHeight + 2)
+    const check = () => {
+      const overPx = el.scrollHeight - el.clientHeight
+      setOver(overPx > 2)
+      const q = el.querySelector<HTMLElement>('.bp-q')
+      const a = el.querySelector<HTMLElement>('.bp-a')
+      fitRef.current?.({
+        overPx: Math.max(0, overPx),
+        textPx: (q?.offsetHeight ?? 0) + (a?.offsetHeight ?? 0),
+        linePx: parseFloat(getComputedStyle(el).lineHeight) || 1,
+      })
+    }
     check()
     const ro = new ResizeObserver(check)
     ro.observe(el)
