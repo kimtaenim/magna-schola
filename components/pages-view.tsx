@@ -21,6 +21,10 @@ const SAVE_LABEL: Record<SaveState, string> = {
 const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2]
 const MM = 96 / 25.4
 
+/** 휴대폰 — 쪽 양옆에 남기는 틈(px). 쪽을 화면 너비에 꽉 맞춘다 */
+const PHONE_GUTTER = 10
+const isPhone = () => typeof window !== 'undefined' && window.innerWidth < 768
+
 export function PagesView() {
   const book = useBook()
   const { part, pages, layout, folios, currentId } = book
@@ -38,9 +42,9 @@ export function PagesView() {
     if (v === 'single' || v === 'spread' || v === 'grid') setView(v)
     const z = Number(localStorage.getItem('ms.zoom'))
     const el0 = scroller.current
-    // 휴대폰에선 쪽이 화면 너비를 넘지 않게 — 예전에 키워 둔 배율이 남아 있어도 맞춘다
-    const fitW = el0 ? (el0.clientWidth - 24) / (layout.width * MM) : 0
-    if (z > 0 && window.innerWidth < 768 && fitW > 0 && z > fitW) setZoom(Math.floor(fitW * 100) / 100)
+    // 휴대폰에선 늘 쪽 하나가 화면 너비를 꽉 채우게 — 글씨가 너무 작아지지 않도록
+    const fitW = el0 ? (el0.clientWidth - PHONE_GUTTER) / (layout.width * MM) : 0
+    if (isPhone() && fitW > 0) setZoom(Math.floor(fitW * 100) / 100)
     else if (z > 0) setZoom(z)
     else if (scroller.current) {
       // 처음엔 한 쪽이 칸에 다 보이게
@@ -64,7 +68,7 @@ export function PagesView() {
   const fit = () => {
     const el = scroller.current
     if (!el) return
-    const w = (el.clientWidth - 48) / ((view === 'spread' ? 2 : 1) * layout.width * MM)
+    const w = (el.clientWidth - (isPhone() ? PHONE_GUTTER : 48)) / ((view === 'spread' ? 2 : 1) * layout.width * MM)
     const h = (el.clientHeight - 64) / (layout.height * MM)
     changeZoom(Math.max(0.3, Math.floor(Math.min(w, view === 'grid' ? w : h) * 100) / 100))
   }
@@ -290,7 +294,7 @@ function Scaled({
     <div style={{ width: size.w * zoom, height: size.h * zoom, margin: '0 auto' }}>
       <div
         ref={inner}
-        className="px-6 py-8"
+        className="px-1 py-4 md:px-6 md:py-8"
         style={{
           width: wrap && size.outer ? size.outer / zoom : 'max-content',
           minWidth: size.outer ? size.outer / zoom : undefined,
