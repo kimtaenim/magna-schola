@@ -158,7 +158,7 @@ body { font-family: '${bookFont(l.fontName).name}', 'Nanum Myeongjo', 'Batang', 
   display: flex; flex-direction: column; overflow: hidden; }
 .verso .body { left: ${l.outer}mm; right: ${l.inner}mm; }
 .q, .a { flex: none; }
-p { margin: 0; text-indent: ${l.indent}em; text-align: justify; }
+p { margin: 0; text-indent: ${l.indent}em; text-align: ${l.justify ? 'justify' : 'left'}; }
 p + p { margin-top: ${l.paraGap * l.lineHeight}em; }
 .q p { font-weight: ${l.questionBold ? 600 : 400}; text-indent: ${l.questionIndent ? l.indent : 0}em; ${l.questionSize > 0 ? `font-size: ${l.questionSize}pt;` : ''} }
 .fig { position: relative; flex: 1 1 0%; min-height: 14mm; margin: ${l.imageGap}mm 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
@@ -253,7 +253,7 @@ export async function buildDocx(data: BookData, onStep?: (s: string) => void): P
   const para = (text: string, opts: { bold?: boolean; size?: number; pageBreak?: boolean; noIndent?: boolean }) =>
     new d.Paragraph({
       children: [new d.TextRun({ text, bold: opts.bold, size: opts.size ?? fontSize })],
-      alignment: d.AlignmentType.JUSTIFIED,
+      alignment: l.justify ? d.AlignmentType.JUSTIFIED : d.AlignmentType.LEFT,
       indent: { firstLine: opts.noIndent ? 0 : firstLine },
       spacing: { line, lineRule: d.LineRuleType.AUTO, after: gapAfter, before: 0 },
       pageBreakBefore: opts.pageBreak,

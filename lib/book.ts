@@ -24,6 +24,8 @@ export interface Layout {
   paraGap: number
   /** 어절 단위로 줄을 바꾼다 (끄면 글자 단위 — 양끝 맞춤의 빈틈이 줄어든다) */
   keepAll: boolean
+  /** 양끝 맞춤 (끄면 왼쪽 정렬 — 단어 사이가 벌어지지 않는다) */
+  justify: boolean
   /** 물음도 첫 줄을 들여쓴다 */
   questionIndent: boolean
   /** 물음을 굵게 */
@@ -75,7 +77,7 @@ export const TRIMS: Trim[] = [
 ]
 
 /** 기본값이 바뀔 때마다 올린다 — 저장된 판형에 함께 적힌다 */
-export const LAYOUT_REV = 3
+export const LAYOUT_REV = 4
 
 export const DEFAULT_LAYOUT: Layout = {
   width: 128,
@@ -84,11 +86,12 @@ export const DEFAULT_LAYOUT: Layout = {
   bottom: 24,
   inner: 17,
   outer: 14,
-  fontSize: 9.5,
+  fontSize: 9,
   lineHeight: 1.85,
   indent: 1,
   paraGap: 0,
-  keepAll: false,
+  keepAll: true,
+  justify: false,
   questionIndent: false,
   questionBold: true,
   questionSize: 0,
@@ -110,9 +113,9 @@ export function normalizeLayout(raw: unknown): Layout {
     bottom: [18, 20],
     inner: [15],
     outer: [13],
-    fontSize: [10],
+    fontSize: [10, 9.5],
     lineHeight: [1.75],
-    keepAll: [true],
+    keepAll: [false],
     fontName: ['Noto Serif KR'],
   }
   const stale = (k: keyof Layout) => ((r as { rev?: number }).rev ?? 0) < LAYOUT_REV && !!OLD[k]?.includes(r[k])

@@ -204,7 +204,7 @@ select {
 .bp-p {
   margin: 0;
   text-indent: calc(var(--indent) * 1em);
-  text-align: justify;
+  text-align: var(--ta, left);
   white-space: pre-wrap;
   outline: none;
   min-height: calc(var(--lh) * 1em);

@@ -199,6 +199,7 @@ function LayoutForm() {
         {num('lineHeight', '줄 간격', 0.05, '배')}
         {num('indent', '첫 줄 들여쓰기', 0.5, '자')}
         {num('paraGap', '단락 사이', 0.25, '줄')}
+        {check('justify', '양끝 맞춤 (끄면 왼쪽 정렬)')}
         {check('keepAll', '어절 단위 줄바꿈 (끄면 글자 단위)')}
         {check('questionBold', '물음을 굵게')}
         {check('questionIndent', '물음도 들여쓰기')}

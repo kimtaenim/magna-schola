@@ -23,6 +23,7 @@ export function layoutVars(l: Layout, scale = 100): React.CSSProperties {
     '--qfs': l.questionSize > 0 ? `${l.questionSize}pt` : '1em',
     '--gap': l.imageGap,
     '--wb': l.keepAll ? 'keep-all' : 'normal',
+    '--ta': l.justify ? 'justify' : 'left',
     '--qindent': l.questionIndent ? `${l.indent}em` : '0',
     '--scale': scale,
     '--bf': `${bookFont(l.fontName).css}, var(--font-serif)`,
