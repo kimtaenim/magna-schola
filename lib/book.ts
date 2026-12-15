@@ -75,17 +75,17 @@ export const TRIMS: Trim[] = [
 ]
 
 /** 기본값이 바뀔 때마다 올린다 — 저장된 판형에 함께 적힌다 */
-export const LAYOUT_REV = 2
+export const LAYOUT_REV = 3
 
 export const DEFAULT_LAYOUT: Layout = {
   width: 128,
   height: 188,
-  top: 15,
-  bottom: 20,
-  inner: 15,
-  outer: 13,
-  fontSize: 10,
-  lineHeight: 1.75,
+  top: 20,
+  bottom: 24,
+  inner: 17,
+  outer: 14,
+  fontSize: 9.5,
+  lineHeight: 1.85,
   indent: 1,
   paraGap: 0,
   keepAll: false,
@@ -106,14 +106,16 @@ export function normalizeLayout(raw: unknown): Layout {
   const out = { ...DEFAULT_LAYOUT }
   // 예전 기본값을 그대로 지니고 있는 칸은 지금 기본값으로 바꾼다 (사람이 고친 값은 둔다)
   const OLD: Partial<Record<keyof Layout, unknown[]>> = {
-    top: [16, 20],
-    bottom: [18, 24],
-    inner: [17],
-    outer: [14],
+    top: [16, 15],
+    bottom: [18, 20],
+    inner: [15],
+    outer: [13],
+    fontSize: [10],
+    lineHeight: [1.75],
     keepAll: [true],
     fontName: ['Noto Serif KR'],
   }
-  const stale = (k: keyof Layout) => (r as { rev?: number }).rev !== LAYOUT_REV && !!OLD[k]?.includes(r[k])
+  const stale = (k: keyof Layout) => ((r as { rev?: number }).rev ?? 0) < LAYOUT_REV && !!OLD[k]?.includes(r[k])
   for (const k of Object.keys(DEFAULT_LAYOUT) as (keyof Layout)[]) {
     if (stale(k)) continue
     const v = r[k]
