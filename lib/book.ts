@@ -16,6 +16,8 @@ export interface Layout {
   outer: number
   /** 본문 글자 크기 (pt) */
   fontSize: number
+  /** 자간 (%, 글자 크기 대비. 음수면 좁힘) */
+  tracking: number
   /** 줄 간격 (배수) */
   lineHeight: number
   /** 첫 줄 들여쓰기 (글자 수) */
@@ -87,6 +89,7 @@ export const DEFAULT_LAYOUT: Layout = {
   inner: 17,
   outer: 14,
   fontSize: 9,
+  tracking: -3,
   lineHeight: 1.85,
   indent: 1,
   paraGap: 0,

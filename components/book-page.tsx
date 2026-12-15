@@ -16,6 +16,7 @@ export function layoutVars(l: Layout, scale = 100): React.CSSProperties {
     '--inner': l.inner,
     '--outer': l.outer,
     '--fs': l.fontSize,
+    '--tr': l.tracking,
     '--lh': l.lineHeight,
     '--indent': l.indent,
     '--pgap': l.paraGap,

@@ -165,7 +165,7 @@ select {
   word-break: var(--wb, normal);
   overflow-wrap: break-word;
   /* 책 본문처럼 자간을 조금 좁힌다 */
-  letter-spacing: -0.06em;
+  letter-spacing: calc(var(--tr, -3) * 0.01em);
   font-kerning: normal;
 }
 .bp-screen {

@@ -196,6 +196,7 @@ function LayoutForm() {
       <section>
         <h3 className="pane-title mb-1">글</h3>
         {num('fontSize', '본문 크기', 0.25, 'pt')}
+        {num('tracking', '자간', 0.5, '%')}
         {num('lineHeight', '줄 간격', 0.05, '배')}
         {num('indent', '첫 줄 들여쓰기', 0.5, '자')}
         {num('paraGap', '단락 사이', 0.25, '줄')}

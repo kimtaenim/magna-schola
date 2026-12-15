@@ -153,7 +153,7 @@ html, body { margin: 0; background: #e9eef6; }
 body { font-family: '${bookFont(l.fontName).name}', 'Nanum Myeongjo', 'Batang', serif; }
 .bp { position: relative; width: ${l.width}mm; height: ${l.height}mm; margin: 8mm auto; background: #fff;
   color: #141414; font-size: ${l.fontSize}pt; line-height: ${l.lineHeight}; word-break: ${l.keepAll ? 'keep-all' : 'normal'}; overflow-wrap: break-word;
-  letter-spacing: -0.06em; box-shadow: 0 1px 6px rgba(0,0,0,.15); overflow: hidden; }
+  letter-spacing: ${l.tracking / 100}em; box-shadow: 0 1px 6px rgba(0,0,0,.15); overflow: hidden; }
 .body { position: absolute; top: ${l.top}mm; bottom: ${l.bottom}mm; left: ${l.inner}mm; right: ${l.outer}mm;
   display: flex; flex-direction: column; overflow: hidden; }
 .verso .body { left: ${l.outer}mm; right: ${l.inner}mm; }
@@ -352,7 +352,7 @@ export async function buildDocx(data: BookData, onStep?: (s: string) => void): P
     creator: 'magna schola',
     styles: {
       default: {
-        document: { run: { font: { ascii: bookFont(l.fontName).word, eastAsia: bookFont(l.fontName).word, hAnsi: bookFont(l.fontName).word }, size: fontSize, characterSpacing: Math.round(-0.06 * l.fontSize * 20) } },
+        document: { run: { font: { ascii: bookFont(l.fontName).word, eastAsia: bookFont(l.fontName).word, hAnsi: bookFont(l.fontName).word }, size: fontSize, characterSpacing: Math.round((l.tracking / 100) * l.fontSize * 20) } },
       },
     },
     evenAndOddHeaderAndFooters: true,
