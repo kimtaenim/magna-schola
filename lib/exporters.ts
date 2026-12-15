@@ -9,7 +9,7 @@
  *
  * PDF 는 /print 화면에서 브라우저 인쇄로 만든다 — 명조 글꼴과 줄바꿈이 화면과 똑같이 나온다.
  */
-import { folioMap, pad3, paragraphs, safeName, type Layout } from './book'
+import { bookFont, folioMap, pad3, paragraphs, safeName, type Layout } from './book'
 import { FIG_FIT_SCRIPT } from './fig-fit'
 import { exifOrientation } from './img-dims'
 import { fileUrl, type Page, type Part } from './types'
@@ -150,10 +150,10 @@ const pageCss = (l: Layout) => `
 @page { size: ${l.width}mm ${l.height}mm; margin: 0; }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: #e9eef6; }
-body { font-family: 'Noto Serif KR', 'Nanum Myeongjo', 'Batang', serif; }
+body { font-family: '${bookFont(l.fontName).name}', 'Nanum Myeongjo', 'Batang', serif; }
 .bp { position: relative; width: ${l.width}mm; height: ${l.height}mm; margin: 8mm auto; background: #fff;
   color: #141414; font-size: ${l.fontSize}pt; line-height: ${l.lineHeight}; word-break: ${l.keepAll ? 'keep-all' : 'normal'}; overflow-wrap: break-word;
-  letter-spacing: -0.01em; box-shadow: 0 1px 6px rgba(0,0,0,.15); overflow: hidden; }
+  letter-spacing: -0.035em; box-shadow: 0 1px 6px rgba(0,0,0,.15); overflow: hidden; }
 .body { position: absolute; top: ${l.top}mm; bottom: ${l.bottom}mm; left: ${l.inner}mm; right: ${l.outer}mm;
   display: flex; flex-direction: column; overflow: hidden; }
 .verso .body { left: ${l.outer}mm; right: ${l.inner}mm; }
@@ -216,7 +216,7 @@ export async function buildHtml(data: BookData, onStep?: (s: string) => void): P
 <html lang="ko"><head><meta charset="utf-8"><title>${esc(data.title)}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=${bookFont(l.fontName).google}&display=swap" rel="stylesheet">
 <style>${pageCss(l)}</style></head><body>
 ${out.join('\n')}
 <script>${FIG_FIT_SCRIPT}</script>
@@ -352,7 +352,7 @@ export async function buildDocx(data: BookData, onStep?: (s: string) => void): P
     creator: 'magna schola',
     styles: {
       default: {
-        document: { run: { font: { ascii: l.fontName, eastAsia: l.fontName, hAnsi: l.fontName }, size: fontSize } },
+        document: { run: { font: { ascii: bookFont(l.fontName).word, eastAsia: bookFont(l.fontName).word, hAnsi: bookFont(l.fontName).word }, size: fontSize } },
       },
     },
     evenAndOddHeaderAndFooters: true,

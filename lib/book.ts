@@ -42,8 +42,19 @@ export interface Layout {
   firstFolio: number
   /** 부마다 앞에 부 제목 쪽을 넣는다 */
   openers: boolean
-  /** 글꼴 이름(워드 내보내기용) */
+  /** 본문 글꼴 (BOOK_FONTS 의 name). 화면·PDF·HTML·워드가 함께 따른다 */
   fontName: string
+}
+
+/** 고를 수 있는 본문 명조. 맨 앞이 기본 */
+export const BOOK_FONTS = [
+  { name: 'Nanum Myeongjo', label: '나눔명조', css: 'var(--font-nanum-myeongjo)', word: 'NanumMyeongjo', google: 'Nanum+Myeongjo:wght@400;700' },
+  { name: 'Gowun Batang', label: '고운바탕', css: 'var(--font-gowun-batang)', word: 'Gowun Batang', google: 'Gowun+Batang:wght@400;700' },
+  { name: 'Noto Serif KR', label: '본명조(Noto Serif)', css: 'var(--font-noto-serif-kr)', word: 'Noto Serif KR', google: 'Noto+Serif+KR:wght@400;600' },
+] as const
+
+export function bookFont(name: string) {
+  return BOOK_FONTS.find((f) => f.name === name) ?? BOOK_FONTS[0]
 }
 
 export interface Trim {
@@ -63,18 +74,21 @@ export const TRIMS: Trim[] = [
   { key: 'gukb', label: '국판 변형 140×205', width: 140, height: 205 },
 ]
 
+/** 기본값이 바뀔 때마다 올린다 — 저장된 판형에 함께 적힌다 */
+export const LAYOUT_REV = 2
+
 export const DEFAULT_LAYOUT: Layout = {
   width: 128,
   height: 188,
-  top: 20,
-  bottom: 24,
-  inner: 17,
-  outer: 14,
+  top: 15,
+  bottom: 20,
+  inner: 15,
+  outer: 13,
   fontSize: 10,
   lineHeight: 1.75,
   indent: 1,
   paraGap: 0,
-  keepAll: true,
+  keepAll: false,
   questionIndent: false,
   questionBold: true,
   questionSize: 0,
@@ -84,16 +98,24 @@ export const DEFAULT_LAYOUT: Layout = {
   bookTitle: '위대한 수업',
   firstFolio: 1,
   openers: false,
-  fontName: 'Noto Serif KR',
+  fontName: 'Nanum Myeongjo',
 }
 
 export function normalizeLayout(raw: unknown): Layout {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Layout>
   const out = { ...DEFAULT_LAYOUT }
-  // 머리말이 생기기 전에 저장된 판형이 옛 기본 여백(위 16 · 아래 18)이면 새 기본 여백으로 넓힌다
-  const legacy = !('bookTitle' in r) && r.top === 16 && r.bottom === 18
+  // 예전 기본값을 그대로 지니고 있는 칸은 지금 기본값으로 바꾼다 (사람이 고친 값은 둔다)
+  const OLD: Partial<Record<keyof Layout, unknown[]>> = {
+    top: [16, 20],
+    bottom: [18, 24],
+    inner: [17],
+    outer: [14],
+    keepAll: [true],
+    fontName: ['Noto Serif KR'],
+  }
+  const stale = (k: keyof Layout) => (r as { rev?: number }).rev !== LAYOUT_REV && !!OLD[k]?.includes(r[k])
   for (const k of Object.keys(DEFAULT_LAYOUT) as (keyof Layout)[]) {
-    if (legacy && (k === 'top' || k === 'bottom')) continue
+    if (stale(k)) continue
     const v = r[k]
     if (v === undefined || v === null) continue
     if (typeof DEFAULT_LAYOUT[k] === 'number' && typeof v === 'number' && Number.isFinite(v)) {
@@ -104,6 +126,7 @@ export function normalizeLayout(raw: unknown): Layout {
       ;(out as Record<string, unknown>)[k] = v.trim()
     }
   }
+  ;(out as Layout & { rev?: number }).rev = LAYOUT_REV
   return out
 }
 

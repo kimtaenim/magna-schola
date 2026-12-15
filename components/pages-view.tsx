@@ -37,7 +37,11 @@ export function PagesView() {
     const v = localStorage.getItem('ms.view') as View | null
     if (v === 'single' || v === 'spread' || v === 'grid') setView(v)
     const z = Number(localStorage.getItem('ms.zoom'))
-    if (z > 0) setZoom(z)
+    const el0 = scroller.current
+    // 휴대폰에선 쪽이 화면 너비를 넘지 않게 — 예전에 키워 둔 배율이 남아 있어도 맞춘다
+    const fitW = el0 ? (el0.clientWidth - 24) / (layout.width * MM) : 0
+    if (z > 0 && window.innerWidth < 768 && fitW > 0 && z > fitW) setZoom(Math.floor(fitW * 100) / 100)
+    else if (z > 0) setZoom(z)
     else if (scroller.current) {
       // 처음엔 한 쪽이 칸에 다 보이게
       const el = scroller.current

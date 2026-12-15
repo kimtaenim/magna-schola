@@ -1,6 +1,6 @@
 'use client'
 
-import { isRecto, paragraphs, type Layout } from '@/lib/book'
+import { bookFont, isRecto, paragraphs, type Layout } from '@/lib/book'
 import { fileUrl, type Page } from '@/lib/types'
 import { figSize } from '@/lib/fig-fit'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
@@ -25,6 +25,7 @@ export function layoutVars(l: Layout, scale = 100): React.CSSProperties {
     '--wb': l.keepAll ? 'keep-all' : 'normal',
     '--qindent': l.questionIndent ? `${l.indent}em` : '0',
     '--scale': scale,
+    '--bf': `${bookFont(l.fontName).css}, var(--font-serif)`,
   } as React.CSSProperties
 }
 

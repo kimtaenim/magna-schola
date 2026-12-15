@@ -1,7 +1,7 @@
 'use client'
 
 import { listRevisions, type Revision } from '@/app/actions'
-import { DEFAULT_LAYOUT, TRIMS, type Layout } from '@/lib/book'
+import { BOOK_FONTS, DEFAULT_LAYOUT, TRIMS, bookFont, type Layout } from '@/lib/book'
 import { fileUrl } from '@/lib/types'
 import { useEffect, useState } from 'react'
 import { AiPane } from './ai-pane'
@@ -205,13 +205,19 @@ function LayoutForm() {
         {num('questionSize', '물음 크기 (0=본문과 같게)', 0.25, 'pt')}
         {num('imageGap', '글과 그림 사이', 0.5, 'mm')}
         <label className="flex items-center justify-between gap-2 py-1 text-xs text-muted">
-          <span>워드 글꼴</span>
-          <input
-            value={layout.fontName}
+          <span>본문 글꼴</span>
+          <select
+            value={bookFont(layout.fontName).name}
             onChange={(e) => set('fontName', e.target.value)}
-            className="w-32 rounded border border-line bg-surface px-1.5 py-0.5 text-xs text-ink"
+            className="w-36 rounded border border-line bg-surface px-1.5 py-0.5 text-xs text-ink"
             style={{ fontSize: 12 }}
-          />
+          >
+            {BOOK_FONTS.map((f) => (
+              <option key={f.name} value={f.name}>
+                {f.label}
+              </option>
+            ))}
+          </select>
         </label>
       </section>
       <section>

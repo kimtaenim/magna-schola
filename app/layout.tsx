@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Noto_Sans_KR, Noto_Serif_KR } from 'next/font/google'
+import { Gowun_Batang, Nanum_Myeongjo, Noto_Sans_KR, Noto_Serif_KR } from 'next/font/google'
 import './globals.css'
 
 const sans = Noto_Sans_KR({
@@ -14,6 +14,20 @@ const serif = Noto_Serif_KR({
   subsets: ['latin'],
   weight: ['400', '600', '700'],
   variable: '--font-noto-serif-kr',
+  display: 'swap',
+})
+
+/** 책 본문 글꼴 — 판형에서 고른다 (lib/book.ts BOOK_FONTS) */
+const nanum = Nanum_Myeongjo({
+  subsets: ['latin'],
+  weight: ['400', '700'],
+  variable: '--font-nanum-myeongjo',
+  display: 'swap',
+})
+const gowun = Gowun_Batang({
+  subsets: ['latin'],
+  weight: ['400', '700'],
+  variable: '--font-gowun-batang',
   display: 'swap',
 })
 
@@ -33,7 +47,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ko" className={`${sans.variable} ${serif.variable}`}>
+    <html lang="ko" className={`${sans.variable} ${serif.variable} ${nanum.variable} ${gowun.variable}`}>
       <body className="min-h-dvh antialiased">{children}</body>
     </html>
   )
