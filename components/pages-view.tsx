@@ -4,7 +4,7 @@ import { updatePart } from '@/app/actions'
 import { isRecto } from '@/lib/book'
 import { STATUS_LABEL, STATUS_ORDER, type Page } from '@/lib/types'
 import { useRouter } from 'next/navigation'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { askRemove, useBook, type SaveState } from './book-context'
 import { EditablePage, OpenerPage, StaticPage } from './book-page'
 
@@ -189,9 +189,8 @@ export function PagesView() {
       />
 
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-sunk/60">
-        <div style={{ zoom }} className="mx-auto w-max min-w-full px-6 py-8">
           {pages.length === 0 && (
-            <div className="mx-auto max-w-sm py-20 text-center font-sans" style={{ zoom: 1 / zoom }}>
+            <div className="mx-auto max-w-sm py-20 text-center font-sans">
               <p className="font-serif text-lg">«{part.title}» 에 아직 꼭지가 없습니다</p>
               <p className="mt-2 text-sm leading-relaxed text-muted">
                 위의 «불러오기» 로 원고(붙여넣기 · 워드 · 그림 여러 장)를 한꺼번에 넣거나,
@@ -207,6 +206,7 @@ export function PagesView() {
             </div>
           )}
 
+        <Scaled zoom={zoom} scroller={scroller} wrap={view === 'grid'}>
           {view === 'single' && (
             <div className="flex flex-col items-center">
               {layout.openers && book.openerFolio !== null && (
@@ -249,7 +249,56 @@ export function PagesView() {
               ))}
             </div>
           )}
-        </div>
+        </Scaled>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * 쪽들을 배율대로 줄이고 키운다.
+ * CSS zoom 대신 transform 을 쓴다 — 아이폰 사파리는 zoom 으로 줄인 글자를
+ * 최소 글자 크기에 맞춰 도로 키워서, 글이 판면을 넘고 그림이 쪼그라들었다.
+ */
+function Scaled({
+  zoom,
+  scroller,
+  wrap,
+  children,
+}: {
+  zoom: number
+  /** 훑어보기 — 칸 너비에서 줄을 바꾼다 */
+  wrap: boolean
+  scroller: React.RefObject<HTMLDivElement | null>
+  children: React.ReactNode
+}) {
+  const inner = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ w: 0, h: 0, outer: 0 })
+  useLayoutEffect(() => {
+    const el = inner.current
+    // 부모의 ref 는 자식 effect 뒤에 붙으므로 DOM 에서 직접 찾는다
+    const sc = scroller.current ?? (el?.parentElement?.parentElement as HTMLDivElement | null | undefined)
+    if (!el || !sc) return
+    const measure = () => setSize({ w: el.offsetWidth, h: el.offsetHeight, outer: sc.clientWidth })
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    ro.observe(sc)
+    return () => ro.disconnect()
+  }, [scroller, wrap])
+  return (
+    <div style={{ width: size.w * zoom, height: size.h * zoom, margin: '0 auto' }}>
+      <div
+        ref={inner}
+        className="px-6 py-8"
+        style={{
+          width: wrap && size.outer ? size.outer / zoom : 'max-content',
+          minWidth: size.outer ? size.outer / zoom : undefined,
+          transform: `scale(${zoom})`,
+          transformOrigin: '0 0',
+        }}
+      >
+        {children}
       </div>
     </div>
   )
