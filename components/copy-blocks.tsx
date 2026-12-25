@@ -42,8 +42,37 @@ export function CopyPara({ text, tone = 'a' }: { text: string; tone?: 'q' | 'a' 
   )
 }
 
-/** 그림 하나 — 그림째 복사 · 내려받기 */
-export function CopyImage({ imageId, caption, filename }: { imageId: string; caption: string; filename: string }) {
+/** 그림 파일 고르기 단추 — 그림 바꾸기 · 넣기 */
+function PickImage({ label, onFile, className }: { label: string; onFile: (f: File) => void; className: string }) {
+  return (
+    <label className={`${className} cursor-pointer`}>
+      {label}
+      <input
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) onFile(f)
+        }}
+      />
+    </label>
+  )
+}
+
+/** 그림 하나 — 그림째 복사 · 내려받기 (편집 화면에선 바꾸기도) */
+export function CopyImage({
+  imageId,
+  caption,
+  filename,
+  onImageFile,
+}: {
+  imageId: string
+  caption: string
+  filename: string
+  onImageFile?: (f: File) => void
+}) {
   const [on, flash] = useFlash()
   const url = fileUrl(imageId)
   const btn = 'rounded-md border border-line bg-surface px-2.5 py-1 text-xs text-muted transition hover:border-accent hover:text-accent'
@@ -83,6 +112,7 @@ export function CopyImage({ imageId, caption, filename }: { imageId: string; cap
             {on === 'cap' ? '설명 복사됨' : '설명 복사'}
           </button>
         )}
+        {onImageFile && <PickImage label="그림 바꾸기" onFile={onImageFile} className={btn} />}
       </div>
     </div>
   )
@@ -120,9 +150,12 @@ export async function copyWholePage(p: Pick<Page, 'question' | 'answer' | 'image
 export function PageCopyBlocks({
   page,
   folio,
+  onImageFile,
 }: {
   page: Pick<Page, 'question' | 'answer' | 'image_id' | 'caption'>
   folio: number
+  /** 편집 화면 — 이 꼭지의 그림을 바꾸거나 넣는다 */
+  onImageFile?: (f: File) => void
 }) {
   const q = paragraphs(page.question)
   const a = paragraphs(page.answer)
@@ -177,7 +210,22 @@ export function PageCopyBlocks({
       {q.map((t, i) => (
         <CopyPara key={`q${i}`} text={t} tone="q" />
       ))}
-      {page.image_id && <CopyImage imageId={page.image_id} caption={page.caption} filename={`${String(folio).padStart(3, '0')}쪽-그림`} />}
+      {page.image_id ? (
+        <CopyImage
+          imageId={page.image_id}
+          caption={page.caption}
+          filename={`${String(folio).padStart(3, '0')}쪽-그림`}
+          onImageFile={onImageFile}
+        />
+      ) : (
+        onImageFile && (
+          <PickImage
+            label="+ 그림 넣기"
+            onFile={onImageFile}
+            className="block rounded-md border border-dashed border-line-strong bg-surface px-2.5 py-3 text-center text-xs text-muted transition hover:border-accent hover:text-accent"
+          />
+        )
+      )}
       {a.map((t, i) => (
         <CopyPara key={`a${i}`} text={t} />
       ))}

@@ -51,7 +51,12 @@ export function SidePane() {
             <p className="mb-2 text-[11px] text-faint">
               {book.folios[page.id]}쪽 — 단락을 누르면 그 단락이 복사됩니다. 그림은 그림째 복사됩니다.
             </p>
-            <PageCopyBlocks page={page} folio={book.folios[page.id] ?? 0} />
+            <PageCopyBlocks
+              page={page}
+              folio={book.folios[page.id] ?? 0}
+              onImageFile={(f) => void book.setImage(page.id, f)}
+            />
+            {book.uploading[page.id] && <p className="mt-1 text-xs text-accent">그림 올리는 중…</p>}
           </>
         ) : tab === 'history' ? (
           <History key={page.id} pageId={page.id} />

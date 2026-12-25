@@ -280,7 +280,7 @@ function ImageTools({
     'rounded bg-surface/95 px-1.5 py-0.5 text-[11px] text-muted shadow-sm ring-1 ring-line transition hover:text-accent'
   return (
     <div
-      className="no-print absolute top-1 right-1 z-10 hidden flex-wrap justify-end gap-1 font-sans group-hover/fig:flex"
+      className="no-print absolute top-1 right-1 z-10 hidden flex-wrap justify-end gap-1 font-sans group-hover/fig:flex group-focus-within/fig:flex [@media(hover:none)]:flex"
       style={{ textIndent: 0, lineHeight: 1.4 }}
     >
       <button type="button" className={btn} title="그림 작게" onClick={() => onScale(Math.max(20, scale - 10))}>
@@ -293,8 +293,8 @@ function ImageTools({
       <button type="button" className={btn} onClick={onCaption}>
         {hasCaption ? '설명 빼기' : '설명 달기'}
       </button>
-      <button type="button" className={btn} onClick={onReplace}>
-        바꾸기
+      <button type="button" className={btn} onClick={onReplace} title="다른 그림으로 — 그림 위에 새 그림을 끌어 놓거나 붙여 넣어도 됩니다">
+        그림 바꾸기
       </button>
       <button type="button" className={`${btn} hover:!text-warn`} onClick={onRemove}>
         빼기
