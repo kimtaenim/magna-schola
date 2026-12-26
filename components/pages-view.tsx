@@ -3,6 +3,7 @@
 import { updatePart } from '@/app/actions'
 import { isRecto } from '@/lib/book'
 import { STATUS_LABEL, STATUS_ORDER, type Page } from '@/lib/types'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { askRemove, useBook, type SaveState } from './book-context'
@@ -193,6 +194,7 @@ export function PagesView() {
       />
 
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-sunk/60">
+        <ChapterNav />
           {pages.length === 0 && (
             <div className="mx-auto max-w-sm py-20 text-center font-sans">
               <p className="font-serif text-lg">«{part.title}» 에 아직 꼭지가 없습니다</p>
@@ -254,8 +256,61 @@ export function PagesView() {
             </div>
           )}
         </Scaled>
+        {pages.length > 0 && <ChapterNav />}
       </div>
     </div>
+  )
+}
+
+/** 부 이름을 짧게 — 앞 부분(인공지능 8장면)은 AI, 나머지는 1·2·3·4 */
+function partLabel(parts: { id: string; kind: string; title: string }[], id: string) {
+  const p = parts.find((x) => x.id === id)!
+  if (p.kind === 'front') return /인공지능|AI/i.test(p.title) ? 'AI' : p.title.slice(0, 2)
+  return String(parts.filter((x) => x.kind === 'part').findIndex((x) => x.id === id) + 1)
+}
+
+/** 원고 위·아래 — ‹ 이전 부 · AI 1 2 3 4 · 다음 부 › */
+function ChapterNav() {
+  const { parts, part } = useBook()
+  if (parts.length < 2) return null
+  const i = parts.findIndex((p) => p.id === part.id)
+  const prev = parts[i - 1]
+  const next = parts[i + 1]
+  const edge = 'rounded-md px-2.5 py-1 text-xs transition'
+  const off = `${edge} text-faint/60`
+  const on = `${edge} text-muted hover:bg-surface hover:text-accent`
+  return (
+    <nav className="no-print flex items-center justify-center gap-1 px-2 py-3 font-sans" aria-label="부 이동">
+      {prev ? (
+        <Link href={`/p/${prev.id}`} className={on} title={prev.title}>
+          ‹ 이전 부
+        </Link>
+      ) : (
+        <span className={off}>‹ 이전 부</span>
+      )}
+      <span className="mx-1 flex items-center gap-0.5">
+        {parts.map((p) => (
+          <Link
+            key={p.id}
+            href={`/p/${p.id}`}
+            title={p.title}
+            aria-current={p.id === part.id ? 'page' : undefined}
+            className={`min-w-7 rounded-md px-2 py-1 text-center text-xs tabular-nums transition ${
+              p.id === part.id ? 'bg-accent font-semibold text-white' : 'text-muted hover:bg-surface hover:text-accent'
+            }`}
+          >
+            {partLabel(parts, p.id)}
+          </Link>
+        ))}
+      </span>
+      {next ? (
+        <Link href={`/p/${next.id}`} className={on} title={next.title}>
+          다음 부 ›
+        </Link>
+      ) : (
+        <span className={off}>다음 부 ›</span>
+      )}
+    </nav>
   )
 }
 
