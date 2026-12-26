@@ -53,6 +53,7 @@ function ready() {
     g.__msReady = client()
       .unsafe(SCHEMA)
       .then(() => fixImageDims())
+      .then(() => orderOneThenAI())
       .then(() => undefined)
       .catch((e) => {
         g.__msReady = undefined
@@ -82,6 +83,29 @@ async function fixImageDims() {
     }
   }
   await db`insert into settings (key, value) values ('fix_image_dims_v1', ${JSON.stringify({ at: new Date().toISOString(), checked: ids.length, fixed })}::jsonb) on conflict (key) do nothing`
+}
+
+/**
+ * 책 차례를 «1부 → 인공지능 8장면 → 2부 → 3부 → 4부» 로 — 한 번만.
+ * 맨 앞이 첫머리(front)이고 바로 다음이 «1부…» 일 때만 둘의 자리를 맞바꾼다.
+ * 그 밖의 순서(사람이 이미 바꿔 둔 것)는 건드리지 않는다.
+ */
+async function orderOneThenAI() {
+  const db = client()
+  const done = await db`select 1 from settings where key = 'order_1_ai_v1'`
+  if (done.length) return
+  const rows = await db<{ id: string; kind: string; title: string; position: number }[]>`
+    select id, kind, title, position from parts order by position, created_at limit 2`
+  const [a, b] = rows
+  let swapped = false
+  if (a && b && a.kind === 'front' && b.kind === 'part' && /^\s*1\s*부/.test(b.title)) {
+    await db.begin(async (q) => {
+      await q`update parts set position = ${b.position} where id = ${a.id}`
+      await q`update parts set position = ${a.position} where id = ${b.id}`
+    })
+    swapped = true
+  }
+  await db`insert into settings (key, value) values ('order_1_ai_v1', ${JSON.stringify({ at: new Date().toISOString(), swapped })}::jsonb) on conflict (key) do nothing`
 }
 
 /**

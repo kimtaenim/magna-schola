@@ -262,14 +262,14 @@ export function PagesView() {
   )
 }
 
-/** 부 이름을 짧게 — 앞 부분(인공지능 8장면)은 AI, 나머지는 1·2·3·4 */
+/** 부 이름을 짧게 — 인공지능 8장면은 AI, 나머지는 1·2·3·4. 차례는 목차 순서 그대로 */
 function partLabel(parts: { id: string; kind: string; title: string }[], id: string) {
   const p = parts.find((x) => x.id === id)!
   if (p.kind === 'front') return /인공지능|AI/i.test(p.title) ? 'AI' : p.title.slice(0, 2)
   return String(parts.filter((x) => x.kind === 'part').findIndex((x) => x.id === id) + 1)
 }
 
-/** 원고 위·아래 — ‹ 이전 부 · AI 1 2 3 4 · 다음 부 › */
+/** 원고 위·아래 — ‹ 이전 부 · 1 AI 2 3 4 · 다음 부 › */
 function ChapterNav() {
   const { parts, part } = useBook()
   if (parts.length < 2) return null
