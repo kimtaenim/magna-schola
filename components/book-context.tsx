@@ -1,11 +1,11 @@
 'use client'
 
-import { createPage, deletePage, movePage, saveLayout, savePage, shiftPage, type PagePatch } from '@/app/actions'
+import { createPage, deletePage, movePage, restorePage, saveLayout, savePage, shiftPage, type PagePatch } from '@/app/actions'
 import { folioMap, type Layout } from '@/lib/book'
 import { uploadImage } from '@/lib/image'
 import type { Page, PageLine, PartRow } from '@/lib/types'
 import { useRouter } from 'next/navigation'
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 export type SaveState = 'clean' | 'dirty' | 'saving' | 'saved' | 'error'
 
@@ -44,7 +44,22 @@ interface Book {
   addImported: (list: Page[], replace: boolean) => void
   notice: string | null
   setNotice: (text: string | null) => void
+  /** 되돌리기 · 다시 하기 (Ctrl/⌘+Z · Ctrl/⌘+Shift+Z) */
+  undo: () => void
+  redo: () => void
+  canUndo: boolean
+  canRedo: boolean
 }
+
+/** 되돌리기 한 칸 */
+type Step =
+  | { kind: 'edit'; id: string; before: Partial<Page>; after: Partial<Page>; at: number; keys: string }
+  | { kind: 'remove'; page: Page; index: number }
+  | { kind: 'add'; page: Page; index: number }
+
+/** 같은 쪽 같은 칸을 이만큼(ms) 안에 이어 고치면 한 번으로 친다 — 글자마다 되돌리지 않게 */
+const MERGE_MS = 1500
+const MAX_STEPS = 200
 
 const Ctx = createContext<Book | null>(null)
 
@@ -151,7 +166,55 @@ export function BookProvider({
     }
   }, [])
 
-  const update = useCallback(
+  const pagesRef = useRef(pages)
+  useLayoutEffect(() => {
+    pagesRef.current = pages
+  }, [pages])
+  const undoStack = useRef<Step[]>([])
+  const redoStack = useRef<Step[]>([])
+  const [counts, setCounts] = useState({ undo: 0, redo: 0 })
+  const syncCounts = useCallback(
+    () => setCounts({ undo: undoStack.current.length, redo: redoStack.current.length }),
+    [],
+  )
+  const push = useCallback(
+    (s: Step) => {
+      undoStack.current.push(s)
+      if (undoStack.current.length > MAX_STEPS) undoStack.current.shift()
+      redoStack.current = []
+      syncCounts()
+    },
+    [syncCounts],
+  )
+  const record = useCallback(
+    (id: string, patch: Partial<Page>) => {
+      const cur = pagesRef.current.find((p) => p.id === id)
+      if (!cur) return
+      const keys = Object.keys(patch).filter((k) => (cur as unknown as Record<string, unknown>)[k] !== (patch as Record<string, unknown>)[k])
+      if (keys.length === 0) return
+      if ('image_id' in patch) keys.push('image_w', 'image_h')
+      const before: Partial<Page> = {}
+      const after: Partial<Page> = {}
+      for (const k of keys) {
+        ;(before as Record<string, unknown>)[k] = (cur as unknown as Record<string, unknown>)[k]
+        ;(after as Record<string, unknown>)[k] = k in patch ? (patch as Record<string, unknown>)[k] : (cur as unknown as Record<string, unknown>)[k]
+      }
+      const sig = keys.sort().join(',')
+      const last = undoStack.current.at(-1)
+      const now = Date.now()
+      if (last && last.kind === 'edit' && last.id === id && last.keys === sig && now - last.at < MERGE_MS && !('image_id' in patch)) {
+        last.after = { ...last.after, ...after }
+        last.at = now
+        redoStack.current = []
+        syncCounts()
+        return
+      }
+      push({ kind: 'edit', id, before, after, at: now, keys: sig })
+    },
+    [push, syncCounts],
+  )
+
+  const apply = useCallback(
     (id: string, patch: Partial<Page>) => {
       setPages((list) => list.map((p) => (p.id === id ? { ...p, ...patch } : p)))
       const clean: PagePatch = {}
@@ -170,6 +233,13 @@ export function BookProvider({
       )
     },
     [send],
+  )
+  const update = useCallback(
+    (id: string, patch: Partial<Page>) => {
+      record(id, patch)
+      apply(id, patch)
+    },
+    [record, apply],
   )
 
   const flush = useCallback(async () => {
@@ -220,6 +290,11 @@ export function BookProvider({
     async (afterId: string | null | 'start') => {
       await flush()
       const p = await createPage(partId, afterId)
+      {
+        const list = pagesRef.current
+        const index = afterId === null ? list.length : afterId === 'start' ? 0 : list.findIndex((x) => x.id === afterId) + 1
+        push({ kind: 'add', page: p, index })
+      }
       setPages((list) => {
         if (afterId === null) return [...list, p]
         if (afterId === 'start') return [p, ...list]
@@ -234,7 +309,7 @@ export function BookProvider({
       }, 80)
       router.refresh()
     },
-    [flush, partId, router],
+    [flush, partId, router, push],
   )
 
   const [notice, setNotice] = useState<string | null>(null)
@@ -253,13 +328,102 @@ export function BookProvider({
 
   const removePage = useCallback(
     async (id: string) => {
+      const index = pagesRef.current.findIndex((p) => p.id === id)
+      const page = pagesRef.current[index]
+      // 아직 안 올라간 고침까지 담아 둔다 — 되살릴 때 그대로
+      if (page) push({ kind: 'remove', page: { ...page }, index })
       pending.current.delete(id)
       setPages((list) => list.filter((p) => p.id !== id))
       await deletePage(id)
       router.refresh()
     },
-    [router],
+    [router, push],
   )
+
+  // 되돌리기 · 다시 하기
+  const busyUndo = useRef(false)
+  const runStep = useCallback(
+    async (s: Step, dir: 'undo' | 'redo') => {
+      const show = (id: string) => {
+        setCurrentId(id)
+        setTimeout(() => els.current.get(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60)
+      }
+      const bringBack = async (page: Page, index: number) => {
+        setPages((list) => (list.some((p) => p.id === page.id) ? list : [...list.slice(0, index), page, ...list.slice(index)]))
+        await restorePage(page)
+        // 되살린 뒤 고친 칸(아직 안 올라갔던 것 포함)을 맞춘다
+        await savePage(page.id, {
+          question: page.question,
+          answer: page.answer,
+          caption: page.caption,
+          image_id: page.image_id,
+          image_scale: page.image_scale,
+          status: page.status,
+          note: page.note,
+        })
+        show(page.id)
+        router.refresh()
+      }
+      const takeAway = async (id: string) => {
+        pending.current.delete(id)
+        setPages((list) => list.filter((p) => p.id !== id))
+        await deletePage(id)
+        router.refresh()
+      }
+      if (s.kind === 'edit') {
+        if (!pagesRef.current.some((p) => p.id === s.id)) return
+        apply(s.id, dir === 'undo' ? s.before : s.after)
+        show(s.id)
+      } else if (s.kind === 'remove') {
+        if (dir === 'undo') await bringBack(s.page, s.index)
+        else await takeAway(s.page.id)
+      } else {
+        if (dir === 'undo') {
+          const now = pagesRef.current.find((p) => p.id === s.page.id)
+          if (now) s.page = { ...now }
+          await takeAway(s.page.id)
+        } else await bringBack(s.page, s.index)
+      }
+    },
+    [apply, router],
+  )
+  const undo = useCallback(() => {
+    if (busyUndo.current) return
+    const s = undoStack.current.pop()
+    if (!s) return
+    busyUndo.current = true
+    redoStack.current.push(s)
+    syncCounts()
+    void runStep(s, 'undo').finally(() => (busyUndo.current = false))
+  }, [runStep, syncCounts])
+  const redo = useCallback(() => {
+    if (busyUndo.current) return
+    const s = redoStack.current.pop()
+    if (!s) return
+    busyUndo.current = true
+    undoStack.current.push(s)
+    syncCounts()
+    void runStep(s, 'redo').finally(() => (busyUndo.current = false))
+  }, [runStep, syncCounts])
+
+  // 단축키 — 글 고치는 칸(contentEditable) 안에서도 이 되돌리기를 쓴다.
+  // 판형·메모 같은 입력칸(input · textarea)은 브라우저 기본 되돌리기를 둔다.
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.isComposing) return
+      const k = e.key.toLowerCase()
+      const isUndo = k === 'z' && !e.shiftKey
+      const isRedo = (k === 'z' && e.shiftKey) || (k === 'y' && !e.shiftKey)
+      if (!isUndo && !isRedo) return
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return
+      e.preventDefault()
+      if (isUndo) undo()
+      else redo()
+    }
+    window.addEventListener('keydown', h, true)
+    return () => window.removeEventListener('keydown', h, true)
+  }, [undo, redo])
 
   const shift = useCallback(
     async (id: string, dir: 'up' | 'down') => {
@@ -331,6 +495,10 @@ export function BookProvider({
     addImported,
     notice,
     setNotice,
+    undo,
+    redo,
+    canUndo: counts.undo > 0,
+    canRedo: counts.redo > 0,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
@@ -338,5 +506,5 @@ export function BookProvider({
 /** 꼭지 지우기 — 확인을 받고 지운다 (쪽 머리 · 목차 · 머리줄이 함께 쓴다) */
 export function askRemove(book: { removePage: (id: string) => Promise<void>; folios: Record<string, number> }, page: Page) {
   const first = page.question.split('\n')[0]?.trim() || '(빈 꼭지)'
-  if (confirm(`${book.folios[page.id] ?? ''}쪽 «${first.slice(0, 30)}» 꼭지를 지웁니다. 되돌릴 수 없습니다.`)) void book.removePage(page.id)
+  if (confirm(`${book.folios[page.id] ?? ''}쪽 «${first.slice(0, 30)}» 꼭지를 지웁니다. («↶ 되돌리기» 로 되살릴 수 있습니다)`)) void book.removePage(page.id)
 }

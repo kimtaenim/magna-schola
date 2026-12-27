@@ -141,6 +141,17 @@ export async function deletePage(id: string) {
   await sql`delete from pages where id = ${id}`
 }
 
+/** 지운 꼭지를 되살린다 (되돌리기). 같은 id · 같은 자리로. 그림이 지워졌으면 그림 없이 */
+export async function restorePage(p: Page) {
+  await assertAuth()
+  await sql`
+    insert into pages (id, part_id, position, question, answer, image_id, caption, image_scale, status, note)
+    values (${p.id}, ${p.part_id}, ${p.position}, ${p.question}, ${p.answer},
+            (select id from files where id = ${p.image_id}), ${p.caption}, ${p.image_scale}, ${p.status}, ${p.note ?? ''})
+    on conflict (id) do nothing
+  `
+}
+
 /** 꼭지를 옮긴다. 다른 부로도. before/after 는 놓일 자리의 앞뒤 꼭지. */
 export async function movePage(id: string, partId: string, beforeId: string | null, afterId: string | null) {
   await assertAuth()

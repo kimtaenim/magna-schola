@@ -136,6 +136,24 @@ export function PagesView() {
               {folios[current.id]}쪽 지우기
             </button>
           )}
+          <button
+            onClick={book.undo}
+            disabled={!book.canUndo}
+            title="되돌리기 (Ctrl/⌘ + Z)"
+            aria-label="되돌리기"
+            className="rounded-md border border-line px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent disabled:opacity-35 disabled:hover:border-line disabled:hover:text-muted"
+          >
+            ↶ 되돌리기
+          </button>
+          <button
+            onClick={book.redo}
+            disabled={!book.canRedo}
+            title="다시 하기 (Ctrl/⌘ + Shift + Z)"
+            aria-label="다시 하기"
+            className="rounded-md border border-line px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent disabled:opacity-35 disabled:hover:border-line disabled:hover:text-muted"
+          >
+            ↷
+          </button>
         </span>
 
         <span className="ml-auto flex items-center gap-1">
