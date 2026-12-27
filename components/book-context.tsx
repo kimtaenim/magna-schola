@@ -56,6 +56,19 @@ type Step =
   | { kind: 'edit'; id: string; before: Partial<Page>; after: Partial<Page>; at: number; keys: string }
   | { kind: 'remove'; page: Page; index: number }
   | { kind: 'add'; page: Page; index: number }
+  | { kind: 'shift'; id: string; dir: 'up' | 'down' }
+  | {
+      kind: 'move'
+      page: Page
+      fromIndex: number
+      prevId: string | null
+      nextId: string | null
+      toPart: string
+      toBefore: string | null
+      toAfter: string | null
+    }
+  | { kind: 'layout'; before: Layout; after: Layout; at: number }
+  | { kind: 'import'; made: Page[]; removed: Page[] }
 
 /** 같은 쪽 같은 칸을 이만큼(ms) 안에 이어 고치면 한 번으로 친다 — 글자마다 되돌리지 않게 */
 const MERGE_MS = 1500
@@ -119,7 +132,11 @@ export function BookProvider({
     setLayoutState(serverLayout)
   }
   const layoutTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const setLayout = useCallback((l: Layout) => {
+  const layoutRef = useRef(layout)
+  useLayoutEffect(() => {
+    layoutRef.current = layout
+  }, [layout])
+  const applyLayout = useCallback((l: Layout) => {
     setLayoutState(l)
     if (layoutTimer.current) clearTimeout(layoutTimer.current)
     layoutTimer.current = setTimeout(() => void saveLayout(l), 600)
@@ -186,6 +203,20 @@ export function BookProvider({
     },
     [syncCounts],
   )
+  const setLayout = useCallback(
+    (l: Layout) => {
+      const before = layoutRef.current
+      const last = undoStack.current.at(-1)
+      const now = Date.now()
+      if (last && last.kind === 'layout' && now - last.at < MERGE_MS) {
+        last.after = l
+        last.at = now
+      } else push({ kind: 'layout', before, after: l, at: now })
+      applyLayout(l)
+    },
+    [push, applyLayout],
+  )
+
   const record = useCallback(
     (id: string, patch: Partial<Page>) => {
       const cur = pagesRef.current.find((p) => p.id === id)
@@ -316,6 +347,11 @@ export function BookProvider({
   const addImported = useCallback(
     (list: Page[], replace: boolean) => {
       if (list.length === 0) return
+      push({
+        kind: 'import',
+        made: list.map((p) => ({ ...p })),
+        removed: replace ? pagesRef.current.filter((p) => !list.some((x) => x.id === p.id)).map((p) => ({ ...p })) : [],
+      })
       setPages((cur) => {
         const keep = replace ? [] : cur.filter((p) => !list.some((x) => x.id === p.id))
         return [...keep, ...list].sort((a, b) => a.position - b.position)
@@ -323,7 +359,7 @@ export function BookProvider({
       setCurrentId(list[0].id)
       setTimeout(() => els.current.get(list[0].id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
     },
-    [],
+    [push],
   )
 
   const removePage = useCallback(
@@ -338,6 +374,64 @@ export function BookProvider({
       router.refresh()
     },
     [router, push],
+  )
+
+
+  const doShift = useCallback(
+    async (id: string, dir: 'up' | 'down') => {
+      setPages((list) => {
+        const i = list.findIndex((p) => p.id === id)
+        const j = dir === 'up' ? i - 1 : i + 1
+        if (i < 0 || j < 0 || j >= list.length) return list
+        const next = [...list]
+        ;[next[i], next[j]] = [next[j], next[i]]
+        return next
+      })
+      await flush()
+      await shiftPage(id, dir)
+      router.refresh()
+    },
+    [flush, router],
+  )
+  const shift = useCallback(
+    async (id: string, dir: 'up' | 'down') => {
+      const i = pagesRef.current.findIndex((p) => p.id === id)
+      const j = dir === 'up' ? i - 1 : i + 1
+      if (i < 0 || j < 0 || j >= pagesRef.current.length) return
+      push({ kind: 'shift', id, dir })
+      await doShift(id, dir)
+    },
+    [push, doShift],
+  )
+
+  const moveTo = useCallback(
+    async (id: string, toPart: string, beforeId: string | null, afterId: string | null) => {
+      const list0 = pagesRef.current
+      const fromIndex = list0.findIndex((p) => p.id === id)
+      if (fromIndex >= 0)
+        push({
+          kind: 'move',
+          page: { ...list0[fromIndex] },
+          fromIndex,
+          prevId: list0[fromIndex - 1]?.id ?? null,
+          nextId: list0[fromIndex + 1]?.id ?? null,
+          toPart,
+          toBefore: beforeId,
+          toAfter: afterId,
+        })
+      await flush()
+      setPages((list) => {
+        const me = list.find((p) => p.id === id)
+        if (!me) return list
+        const rest = list.filter((p) => p.id !== id)
+        if (toPart !== partId) return rest
+        const at = afterId ? rest.findIndex((p) => p.id === afterId) : rest.length
+        return [...rest.slice(0, at), me, ...rest.slice(at)]
+      })
+      await movePage(id, toPart, beforeId, afterId)
+      router.refresh()
+    },
+    [flush, partId, router, push],
   )
 
   // 되돌리기 · 다시 하기
@@ -374,6 +468,53 @@ export function BookProvider({
         if (!pagesRef.current.some((p) => p.id === s.id)) return
         apply(s.id, dir === 'undo' ? s.before : s.after)
         show(s.id)
+      } else if (s.kind === 'layout') {
+        applyLayout(dir === 'undo' ? s.before : s.after)
+      } else if (s.kind === 'shift') {
+        const d = dir === 'undo' ? (s.dir === 'up' ? 'down' : 'up') : s.dir
+        await doShift(s.id, d)
+        show(s.id)
+      } else if (s.kind === 'move') {
+        await flush()
+        const id = s.page.id
+        if (dir === 'undo') {
+          // 원래 부 · 원래 자리로
+          setPages((list) => {
+            const me = list.find((p) => p.id === id) ?? s.page
+            const rest = list.filter((p) => p.id !== id)
+            const at = s.nextId ? rest.findIndex((p) => p.id === s.nextId) : -1
+            const idx = at >= 0 ? at : Math.min(s.fromIndex, rest.length)
+            return [...rest.slice(0, idx), { ...me, part_id: partId }, ...rest.slice(idx)]
+          })
+          await movePage(id, partId, s.prevId, s.nextId)
+          show(id)
+        } else {
+          setPages((list) => {
+            const me = list.find((p) => p.id === id)
+            if (!me) return list
+            const rest = list.filter((p) => p.id !== id)
+            if (s.toPart !== partId) return rest
+            const at = s.toAfter ? rest.findIndex((p) => p.id === s.toAfter) : rest.length
+            return [...rest.slice(0, at), me, ...rest.slice(at)]
+          })
+          await movePage(id, s.toPart, s.toBefore, s.toAfter)
+        }
+        router.refresh()
+      } else if (s.kind === 'import') {
+        await flush()
+        const gone = dir === 'undo' ? s.made : s.removed
+        const back = dir === 'undo' ? s.removed : s.made
+        const goneIds = new Set(gone.map((p) => p.id))
+        for (const id of goneIds) pending.current.delete(id)
+        setPages((list) =>
+          [...list.filter((p) => !goneIds.has(p.id)), ...back.filter((b) => !list.some((p) => p.id === b.id))].sort(
+            (a, b) => a.position - b.position,
+          ),
+        )
+        for (const p of gone) await deletePage(p.id)
+        for (const p of back) await restorePage(p)
+        if (back[0]) show(back[0].id)
+        router.refresh()
       } else if (s.kind === 'remove') {
         if (dir === 'undo') await bringBack(s.page, s.index)
         else await takeAway(s.page.id)
@@ -385,7 +526,7 @@ export function BookProvider({
         } else await bringBack(s.page, s.index)
       }
     },
-    [apply, router],
+    [apply, applyLayout, doShift, flush, partId, router],
   )
   const undo = useCallback(() => {
     if (busyUndo.current) return
@@ -424,40 +565,6 @@ export function BookProvider({
     window.addEventListener('keydown', h, true)
     return () => window.removeEventListener('keydown', h, true)
   }, [undo, redo])
-
-  const shift = useCallback(
-    async (id: string, dir: 'up' | 'down') => {
-      setPages((list) => {
-        const i = list.findIndex((p) => p.id === id)
-        const j = dir === 'up' ? i - 1 : i + 1
-        if (i < 0 || j < 0 || j >= list.length) return list
-        const next = [...list]
-        ;[next[i], next[j]] = [next[j], next[i]]
-        return next
-      })
-      await flush()
-      await shiftPage(id, dir)
-      router.refresh()
-    },
-    [flush, router],
-  )
-
-  const moveTo = useCallback(
-    async (id: string, toPart: string, beforeId: string | null, afterId: string | null) => {
-      await flush()
-      setPages((list) => {
-        const me = list.find((p) => p.id === id)
-        if (!me) return list
-        const rest = list.filter((p) => p.id !== id)
-        if (toPart !== partId) return rest
-        const at = afterId ? rest.findIndex((p) => p.id === afterId) : rest.length
-        return [...rest.slice(0, at), me, ...rest.slice(at)]
-      })
-      await movePage(id, toPart, beforeId, afterId)
-      router.refresh()
-    },
-    [flush, partId, router],
-  )
 
   // 쪽 번호: 다른 부는 서버 목록, 이 부는 지금 화면의 순서로
   const { folios, openerFolio } = useMemo(() => {
