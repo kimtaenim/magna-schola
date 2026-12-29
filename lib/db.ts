@@ -54,6 +54,7 @@ function ready() {
       .unsafe(SCHEMA)
       .then(() => fixImageDims())
       .then(() => orderOneThenAI())
+      .then(() => orderSandelFirst())
       .then(() => undefined)
       .catch((e) => {
         g.__msReady = undefined
@@ -106,6 +107,39 @@ async function orderOneThenAI() {
     swapped = true
   }
   await db`insert into settings (key, value) values ('order_1_ai_v1', ${JSON.stringify({ at: new Date().toISOString(), swapped })}::jsonb) on conflict (key) do nothing`
+}
+
+/**
+ * 책 차례를 «1부 샌델 → 2부 하라리 → 인공지능 8장면 → 3부 맨큐 → 4부 다이슨» 으로 — 한 번만.
+ * 다섯 부를 이름으로 하나씩 찾았을 때만 바꾼다. 부 이름 앞의 «N부» 도 새 번호로 고친다.
+ */
+async function orderSandelFirst() {
+  const db = client()
+  const done = await db`select 1 from settings where key = 'order_v2_sandel_first'`
+  if (done.length) return
+  const rows = await db<{ id: string; kind: string; title: string }[]>`select id, kind, title from parts`
+  const find = (test: (r: { kind: string; title: string }) => boolean) => {
+    const hit = rows.filter(test)
+    return hit.length === 1 ? hit[0] : null
+  }
+  const want = [
+    { row: find((r) => r.kind === 'part' && r.title.includes('샌델')), no: 1 },
+    { row: find((r) => r.kind === 'part' && r.title.includes('하라리')), no: 2 },
+    { row: find((r) => r.kind === 'front'), no: 0 },
+    { row: find((r) => r.kind === 'part' && r.title.includes('맨큐')), no: 3 },
+    { row: find((r) => r.kind === 'part' && r.title.includes('다이슨')), no: 4 },
+  ]
+  const ok = want.every((w) => w.row)
+  if (ok) {
+    await db.begin(async (q) => {
+      for (const [i, w] of want.entries()) {
+        const r = w.row!
+        const title = w.no > 0 ? r.title.replace(/^\s*\d+\s*부/, `${w.no}부`) : r.title
+        await q`update parts set position = ${(i + 1) * 1000}, title = ${title} where id = ${r.id}`
+      }
+    })
+  }
+  await db`insert into settings (key, value) values ('order_v2_sandel_first', ${JSON.stringify({ at: new Date().toISOString(), changed: ok })}::jsonb) on conflict (key) do nothing`
 }
 
 /**

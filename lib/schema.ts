@@ -64,9 +64,9 @@ create table if not exists settings (
 -- 처음 열 때 책의 뼈대를 세운다. 부가 하나라도 있으면 건드리지 않는다.
 insert into parts (kind, title, subtitle, position)
 select * from (values
-  ('part',  '1부 하라리', '', 1000::double precision),
-  ('front', '유발 하라리가 보는 인공지능 8장면', '', 2000),
-  ('part',  '2부 샌델',   '', 3000),
+  ('part',  '1부 샌델',   '', 1000::double precision),
+  ('part',  '2부 하라리', '', 2000),
+  ('front', '유발 하라리가 보는 인공지능 8장면', '', 3000),
   ('part',  '3부 맨큐',   '', 4000),
   ('part',  '4부 다이슨', '', 5000)
 ) as v(kind, title, subtitle, position)

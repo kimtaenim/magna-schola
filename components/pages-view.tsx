@@ -287,7 +287,7 @@ function partLabel(parts: { id: string; kind: string; title: string }[], id: str
   return String(parts.filter((x) => x.kind === 'part').findIndex((x) => x.id === id) + 1)
 }
 
-/** 원고 위·아래 — ‹ 이전 부 · 1 AI 2 3 4 · 다음 부 › */
+/** 원고 위·아래 — ‹ 이전 부 · 1 2 AI 3 4 · 다음 부 › (목차 순서 그대로) */
 function ChapterNav() {
   const { parts, part } = useBook()
   if (parts.length < 2) return null
